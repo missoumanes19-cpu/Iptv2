@@ -1,0 +1,624 @@
+package com.anes.tv
+
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.anes.tv.data.Channel
+import com.anes.tv.data.DiskCache
+import com.anes.tv.data.EpgItem
+import com.anes.tv.data.Kind
+import com.anes.tv.data.ProfileType
+import com.anes.tv.data.Store
+import com.anes.tv.data.XtreamApi
+import com.anes.tv.data.buildHttpClient
+import com.anes.tv.ui.AnesTheme
+import com.anes.tv.ui.Gold
+import com.anes.tv.ui.TvCard
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class TrackOption(val label: String, val group: Tracks.Group?, val index: Int, val selected: Boolean)
+
+@OptIn(UnstableApi::class)
+class PlayerActivity : ComponentActivity() {
+
+    private lateinit var store: Store
+    private lateinit var player: ExoPlayer
+    private lateinit var epgApi: XtreamApi
+    private var queue: List<Channel> = emptyList()
+
+    private var index by mutableIntStateOf(0)
+    private var controls by mutableStateOf(true)
+    private var playing by mutableStateOf(true)
+    private var buffering by mutableStateOf(true)
+    private var error by mutableStateOf<String?>(null)
+    private var positionMs by mutableLongStateOf(0L)
+    private var durationMs by mutableLongStateOf(0L)
+    private var scrubbing by mutableStateOf(false)
+    private var resize by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+    private var speed by mutableFloatStateOf(1f)
+    private var epg by mutableStateOf<List<EpgItem>>(emptyList())
+    private var tracks by mutableStateOf(Tracks.EMPTY)
+    private var tracksDialog by mutableStateOf<Int?>(null)
+    private var isFav by mutableStateOf(false)
+
+    private var hideJob: Job? = null
+    private var retryJob: Job? = null
+    private var retries = 0
+
+    private val current: Channel get() = queue[index]
+    private val seekable: Boolean get() = durationMs > 0
+
+    // ------------------------------------------------------------------ lifecycle
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        queue = PlaybackQueue.items
+        if (queue.isEmpty()) {
+            finish()
+            return
+        }
+        store = Store(this)
+        index = PlaybackQueue.index.coerceIn(0, queue.lastIndex)
+
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
+        val client = buildHttpClient(store)
+        epgApi = XtreamApi(client, DiskCache(File(cacheDir, "http")))
+
+        val bufferMs = store.bufferSeconds.coerceIn(5, 120) * 1000
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(bufferMs, bufferMs * 2, 1500, 3000)
+            .build()
+        val dataSources = OkHttpDataSource.Factory(client).setUserAgent(store.userAgent)
+        player = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
+            .build()
+        player.addListener(playerListener)
+
+        setContent { AnesTheme { PlayerUi() } }
+        play(index)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (::player.isInitialized) {
+            savePosition()
+            player.pause()
+        }
+    }
+
+    override fun onDestroy() {
+        if (::player.isInitialized) {
+            savePosition()
+            player.removeListener(playerListener)
+            player.release()
+        }
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ playback
+
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            buffering = state == Player.STATE_BUFFERING
+            when (state) {
+                Player.STATE_READY -> {
+                    error = null
+                    retries = 0
+                    durationMs = if (player.isCurrentMediaItemLive || player.duration == C.TIME_UNSET) 0L else player.duration
+                }
+                Player.STATE_ENDED -> onEnded()
+            }
+        }
+
+        override fun onPlayerError(e: PlaybackException) {
+            if (retries < 3) {
+                retries++
+                scheduleRetry(1500L * retries)
+            } else {
+                error = getString(R.string.err_playback) + " (" + e.errorCodeName + ")"
+                controls = true
+            }
+        }
+
+        override fun onTracksChanged(t: Tracks) { tracks = t }
+    }
+
+    private fun scheduleRetry(delayMs: Long) {
+        retryJob?.cancel()
+        retryJob = lifecycleScope.launch {
+            delay(delayMs)
+            player.seekToDefaultPosition()
+            player.prepare()
+            player.play()
+        }
+    }
+
+    private fun onEnded() {
+        if (durationMs > 0) {
+            store.setPosition(current.url, 0)
+            if (index < queue.lastIndex) play(index + 1) else showControls()
+        } else {
+            scheduleRetry(1500) // a live stream that "ended" has usually just dropped
+        }
+    }
+
+    private fun looksHls(url: String) = url.contains(".m3u8", ignoreCase = true)
+
+    private fun play(i: Int) {
+        retryJob?.cancel()
+        savePosition()
+        index = i.coerceIn(0, queue.lastIndex)
+        retries = 0
+        error = null
+        epg = emptyList()
+        positionMs = 0
+        durationMs = 0
+        val ch = current
+        isFav = store.favorites().any { it.favKey == ch.favKey }
+
+        val item = MediaItem.Builder()
+            .setUri(ch.url)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(ch.name).build())
+            .apply { if (looksHls(ch.url)) setMimeType(MimeTypes.APPLICATION_M3U8) }
+            .build()
+        player.setMediaItem(item)
+        val saved = store.position(ch.url)
+        if (saved > 0) player.seekTo(saved)
+        player.prepare()
+        player.playWhenReady = true
+        player.setPlaybackSpeed(speed)
+
+        loadEpg(ch)
+        showControls()
+    }
+
+    private fun savePosition() {
+        if (!::player.isInitialized || queue.isEmpty()) return
+        val d = player.duration
+        if (d == C.TIME_UNSET || d < 120_000 || player.isCurrentMediaItemLive) return
+        val p = player.currentPosition
+        store.setPosition(current.url, if (p > 15_000 && p < d - 30_000) p else 0L)
+    }
+
+    private fun loadEpg(ch: Channel) {
+        if (ch.kind != Kind.LIVE) return
+        val profile = store.profiles().firstOrNull { it.key == store.activeKey } ?: return
+        if (profile.type != ProfileType.XTREAM || !ch.url.startsWith(profile.host)) return
+        lifecycleScope.launch {
+            try {
+                val items = epgApi.shortEpg(profile.host, profile.user, profile.pass, ch.id)
+                if (current.id == ch.id) epg = items
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun togglePlay() { if (player.isPlaying) player.pause() else player.play(); showControls() }
+
+    private fun seekBy(ms: Long) {
+        if (!seekable) return
+        val target = (player.currentPosition + ms).coerceIn(0L, durationMs)
+        player.seekTo(target)
+        positionMs = target
+        showControls()
+    }
+
+    private fun step(delta: Int) {
+        val n = index + delta
+        if (n in queue.indices) play(n)
+    }
+
+    private fun cycleSpeed() {
+        val steps = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+        speed = steps[(steps.indexOf(speed) + 1).mod(steps.size)]
+        player.setPlaybackSpeed(speed)
+        showControls()
+    }
+
+    private fun cycleAspect() {
+        resize = when (resize) {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            AspectRatioFrameLayout.RESIZE_MODE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        showControls()
+    }
+
+    private fun toggleFavorite() {
+        isFav = store.toggleFavorite(current)
+        showControls()
+    }
+
+    private fun showControls() {
+        controls = true
+        hideJob?.cancel()
+        hideJob = lifecycleScope.launch {
+            delay(5000)
+            if (player.isPlaying && tracksDialog == null && error == null) controls = false
+        }
+    }
+
+    private fun hideControls() { hideJob?.cancel(); controls = false }
+
+    // ------------------------------------------------------------------ remote / keyboard
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (!::player.isInitialized || e.action != KeyEvent.ACTION_DOWN || tracksDialog != null) {
+            return super.dispatchKeyEvent(e)
+        }
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { togglePlay(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); showControls(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.pause(); showControls(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> { step(+1); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> { step(-1); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-30_000); return true }
+        }
+        if (!controls) {
+            // Overlay hidden: the remote acts directly on the video.
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (!seekable) { step(-1); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (!seekable) { step(+1); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (seekable) { seekBy(-10_000); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (seekable) { seekBy(10_000); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    showControls(); return true
+                }
+            }
+        } else {
+            showControls() // any key restarts the auto-hide timer
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
+    // ------------------------------------------------------------------ UI
+
+    @Composable
+    private fun PlayerUi() {
+        // Transport controls keep their physical order (prev ... next) in RTL locales.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            val playFocus = remember { FocusRequester() }
+
+            LaunchedEffect(Unit) {
+                while (true) {
+                    if (!scrubbing) positionMs = player.currentPosition
+                    if (durationMs > 0 && player.duration != C.TIME_UNSET) durationMs = player.duration
+                    delay(500)
+                }
+            }
+            LaunchedEffect(controls) {
+                if (controls) {
+                    delay(120)
+                    runCatching { playFocus.requestFocus() }
+                }
+            }
+
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            useController = false
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                            player = this@PlayerActivity.player
+                        }
+                    },
+                    update = { it.resizeMode = resize },
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // Tap layer: toggles the overlay on touch devices.
+                Box(
+                    Modifier.fillMaxSize().pointerInput(Unit) {
+                        detectTapGestures(onTap = { if (controls) hideControls() else showControls() })
+                    }
+                )
+
+                if (buffering && error == null) {
+                    CircularProgressIndicator(Modifier.align(Alignment.Center))
+                }
+
+                AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
+                    ControlsOverlay(playFocus)
+                }
+
+                error?.let { msg ->
+                    Column(
+                        Modifier.align(Alignment.Center).background(Color(0xCC000000), RoundedCornerShape(16.dp)).padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(msg, color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TextButton({ retries = 0; error = null; scheduleRetry(0) }) { Text(stringResource(R.string.retry)) }
+                            TextButton({ finish() }) { Text(stringResource(R.string.close)) }
+                        }
+                    }
+                }
+
+                tracksDialog?.let { type -> TrackDialog(type) }
+            }
+        }
+    }
+
+    @Composable
+    private fun ControlsOverlay(playFocus: FocusRequester) {
+        val ch = current
+        val nowMs = System.currentTimeMillis()
+        val nowItem = epg.firstOrNull { it.startSec * 1000 <= nowMs && nowMs < it.endSec * 1000 } ?: epg.firstOrNull()
+        val nextItem = nowItem?.let { n -> epg.firstOrNull { it.startSec >= n.endSec } }
+
+        Column(
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent, Color(0xCC000000))))
+                .padding(horizontal = 32.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // ---- top bar
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(Icons.AutoMirrored.Filled.ArrowBack) { finish() }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(ch.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (nowItem != null) {
+                        Text(
+                            stringResource(R.string.player_now, nowItem.title),
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                IconBtn(if (isFav) Icons.Default.Star else Icons.Default.StarBorder, tint = Gold) { toggleFavorite() }
+            }
+
+            // ---- bottom bar
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (nextItem != null) {
+                    Text(
+                        stringResource(R.string.player_next, nextItem.title) + "  " + clock(nextItem.startSec),
+                        style = MaterialTheme.typography.bodySmall, color = Color(0xFFB8C7D1), maxLines = 1,
+                    )
+                }
+                if (seekable) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmtTime(positionMs), style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                            onValueChange = { scrubbing = true; positionMs = it.toLong(); showControls() },
+                            onValueChangeFinished = { player.seekTo(positionMs); scrubbing = false },
+                            valueRange = 0f..durationMs.toFloat(),
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                        )
+                        Text(fmtTime(durationMs), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconBtn(Icons.Default.SkipPrevious) { step(-1) }
+                    if (seekable) IconBtn(Icons.Default.Replay10) { seekBy(-10_000) }
+                    IconBtn(
+                        if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        modifier = Modifier.focusRequester(playFocus), big = true,
+                    ) { togglePlay() }
+                    if (seekable) IconBtn(Icons.Default.Forward10) { seekBy(10_000) }
+                    IconBtn(Icons.Default.SkipNext) { step(+1) }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LabelBtn(Icons.Default.Audiotrack, stringResource(R.string.player_audio)) { tracksDialog = C.TRACK_TYPE_AUDIO }
+                    LabelBtn(Icons.Default.Subtitles, stringResource(R.string.player_subtitles)) { tracksDialog = C.TRACK_TYPE_TEXT }
+                    if (seekable) LabelBtn(Icons.Default.Speed, stringResource(R.string.player_speed, speed.toString())) { cycleSpeed() }
+                    LabelBtn(
+                        Icons.Default.AspectRatio,
+                        stringResource(
+                            when (resize) {
+                                AspectRatioFrameLayout.RESIZE_MODE_FILL -> R.string.player_aspect_fill
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> R.string.player_aspect_zoom
+                                else -> R.string.player_aspect_fit
+                            }
+                        ),
+                    ) { cycleAspect() }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun IconBtn(
+        icon: ImageVector,
+        modifier: Modifier = Modifier,
+        big: Boolean = false,
+        tint: Color = Color.White,
+        onClick: () -> Unit,
+    ) {
+        TvCard(onClick, modifier, shape = CircleShape) {
+            Icon(icon, null, Modifier.padding(if (big) 14.dp else 10.dp).size(if (big) 36.dp else 26.dp), tint = tint)
+        }
+    }
+
+    @Composable
+    private fun LabelBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
+        TvCard(onClick, shape = RoundedCornerShape(50)) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+                Spacer(Modifier.width(8.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
+    }
+
+    @Composable
+    private fun TrackDialog(type: Int) {
+        val options = trackOptions(type)
+        val isText = type == C.TRACK_TYPE_TEXT
+        val textOff = isText && !tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+        AlertDialog(
+            onDismissRequest = { tracksDialog = null; showControls() },
+            title = { Text(stringResource(if (isText) R.string.player_subtitles else R.string.player_audio)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isText) {
+                        TrackRow(stringResource(R.string.player_off), textOff) {
+                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                            tracksDialog = null; showControls()
+                        }
+                    }
+                    if (options.isEmpty() && !isText) Text(stringResource(R.string.player_no_tracks))
+                    options.forEach { o ->
+                        TrackRow(o.label, o.selected && !(isText && textOff)) {
+                            val g = o.group
+                            if (g != null) {
+                                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                    .setTrackTypeDisabled(type, false)
+                                    .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, o.index))
+                                    .build()
+                            }
+                            tracksDialog = null; showControls()
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ tracksDialog = null; showControls() }) { Text(stringResource(R.string.close)) } },
+        )
+    }
+
+    @Composable
+    private fun TrackRow(label: String, selected: Boolean, onClick: () -> Unit) {
+        TvCard(onClick, Modifier.fillMaxWidth(), selected = selected) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (selected) Icon(Icons.Default.Check, null, Modifier.size(20.dp))
+            }
+        }
+    }
+
+    private fun trackOptions(type: Int): List<TrackOption> =
+        tracks.groups.filter { it.type == type && it.isSupported }.flatMap { g ->
+            (0 until g.length).filter { g.isTrackSupported(it) }.map { i ->
+                val f = g.getTrackFormat(i)
+                val lang = f.language?.takeIf { it != "und" }?.let { Locale(it).displayLanguage }?.takeIf { it.isNotBlank() }
+                val label = listOfNotNull(f.label, lang).distinct().joinToString(" · ").ifEmpty { "#${i + 1}" }
+                TrackOption(label, g, i, g.isTrackSelected(i))
+            }
+        }
+
+    private fun clock(epochSec: Long): String =
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochSec * 1000))
+}
+
+private fun fmtTime(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
