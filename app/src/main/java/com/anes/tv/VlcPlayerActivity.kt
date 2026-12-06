@@ -363,13 +363,13 @@ class VlcPlayerActivity : ComponentActivity() {
         return audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
     }
 
-    private fun setVolume(v: Float) {
+    private fun applyVolume(v: Float) {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, (v * max).roundToInt(), 0)
         volume = v
     }
 
-    private fun setBrightness(v: Float) {
+    private fun applyBrightness(v: Float) {
         window.attributes = window.attributes.also { it.screenBrightness = v }
         brightness = v
     }
@@ -467,8 +467,8 @@ class VlcPlayerActivity : ComponentActivity() {
             onSubtitles = { showSubtitleMenu(); touch() },
             onAspect = { cycleAspect() },
             onUnavailable = { unavailable() },
-            onVolume = { setVolume(it) },
-            onBrightness = { setBrightness(it) },
+            onVolume = { applyVolume(it) },
+            onBrightness = { applyBrightness(it) },
             onSpeed = {},
             onExit = { finish() },
         )

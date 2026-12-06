@@ -456,13 +456,13 @@ class PlayerActivity : ComponentActivity() {
         return audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max
     }
 
-    private fun setVolume(v: Float) {
+    private fun applyVolume(v: Float) {
         val max = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
         audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (v * max).roundToInt(), 0)
         volume = v
     }
 
-    private fun setBrightness(v: Float) {
+    private fun applyBrightness(v: Float) {
         window.attributes = window.attributes.also { it.screenBrightness = v }
         brightness = v
     }
@@ -631,8 +631,8 @@ class PlayerActivity : ComponentActivity() {
             onSubtitles = { tracksDialog = C.TRACK_TYPE_TEXT },
             onAspect = { cycleAspect() },
             onUnavailable = { unavailable() },
-            onVolume = { setVolume(it) },
-            onBrightness = { setBrightness(it) },
+            onVolume = { applyVolume(it) },
+            onBrightness = { applyBrightness(it) },
             onSpeed = { cycleSpeed() },
             onExit = { finish() },
         )
