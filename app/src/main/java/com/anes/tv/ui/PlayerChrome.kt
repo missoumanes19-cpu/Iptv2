@@ -1,0 +1,357 @@
+package com.anes.tv.ui
+
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.view.Display
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import com.anes.tv.data.Channel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Everything the player overlay shows. Built by each player screen, which keeps playback itself. */
+class ChromeData(
+    val lang: String,
+    val controlStyle: String,
+    val channels: List<Channel>,
+    val curIndex: Int,
+    val channelName: String,
+    val nowTitle: String?,
+    val nowStart: Long?,
+    val nowEnd: Long?,
+    val nextTitle: String?,
+    val nextStart: Long?,
+    val epgFrac: Float,
+    val clock: String,
+    val playing: Boolean,
+    val live: Boolean,
+    val posMs: Long,
+    val durMs: Long,
+    val favorite: Boolean,
+    val aspectLabel: String,
+    val speedLabel: String?,
+    val hdrLabel: String?,
+    val volume: Float,
+    val brightness: Float,
+    val showSide: Boolean,
+    val notice: String?,
+)
+
+/** What the overlay asks the player to do. */
+class ChromeActions(
+    val onTogglePlay: () -> Unit,
+    val onSeek: (Long) -> Unit,
+    val onPrev: () -> Unit,
+    val onNext: () -> Unit,
+    val onPlayIndex: (Int) -> Unit,
+    val onFavorite: () -> Unit,
+    val onAudio: () -> Unit,
+    val onSubtitles: () -> Unit,
+    val onAspect: () -> Unit,
+    val onUnavailable: () -> Unit,
+    val onVolume: (Float) -> Unit,
+    val onBrightness: (Float) -> Unit,
+    val onSpeed: () -> Unit,
+    val onExit: () -> Unit,
+)
+
+/** Name of the HDR formats the screen supports, or null if it has no HDR support. */
+fun displayHdrLabel(context: Context): String? {
+    if (Build.VERSION.SDK_INT < 24) return null
+    val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    val caps = dm.getDisplay(Display.DEFAULT_DISPLAY)?.hdrCapabilities ?: return null
+    val names = mutableListOf<String>()
+    caps.supportedHdrTypes.forEach { t: Int ->
+        val label: String? = when {
+            t == Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION -> "Dolby Vision"
+            t == Display.HdrCapabilities.HDR_TYPE_HDR10 -> "HDR10"
+            t == Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS -> "HDR10+"
+            t == Display.HdrCapabilities.HDR_TYPE_HLG -> "HLG"
+            else -> null
+        }
+        if (label != null) names.add(label)
+    }
+    return if (names.isEmpty()) null else names.joinToString(" • ")
+}
+
+/** HDR format of the stream that is playing (ExoPlayer only), or null for SDR. */
+fun streamHdrLabel(f: Format?): String? {
+    if (f == null) return null
+    val codecs = f.codecs.orEmpty()
+    if (codecs.startsWith("dvh") || codecs.startsWith("dva")) return "Dolby Vision"
+    return when (f.colorInfo?.colorTransfer) {
+        C.COLOR_TRANSFER_ST2084 -> "HDR10"
+        C.COLOR_TRANSFER_HLG -> "HLG"
+        else -> null
+    }
+}
+
+/** The player overlay: top bar, side channel list, bottom control bar, mini EPG, volume and brightness. */
+@Composable
+fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize()) {
+        if (d.showSide) ChannelsPanel(d, a, Modifier.align(Alignment.CenterStart))
+        if (visible) {
+            TopBar(d, a, Modifier.align(Alignment.TopCenter))
+            Column(Modifier.align(Alignment.BottomCenter)) {
+                BottomBar(d, a)
+                MiniEpg(d)
+            }
+            Sliders(d, a, Modifier.align(Alignment.CenterEnd))
+        }
+        d.notice?.let { msg ->
+            Box(Modifier.align(Alignment.Center).panel(d.controlStyle).padding(horizontal = 18.dp, vertical = 10.dp)) {
+                ChromeText(msg, 15, bold = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(d: ChromeData, a: ChromeActions, modifier: Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(16.dp).panel(d.controlStyle).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) { ChromeText(d.channelName.take(3), 12, bold = true, color = Color(0xFF1C2A4A)) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ChromeText(d.channelName, 18, bold = true)
+                Spacer(Modifier.width(8.dp))
+                LiveBadge()
+                d.hdrLabel?.let {
+                    Spacer(Modifier.width(6.dp))
+                    Tag(it)
+                }
+            }
+            ChromeText(d.nowTitle ?: "—", 14)
+        }
+        ChromePill(d.aspectLabel) { a.onAspect() }
+        Spacer(Modifier.width(8.dp))
+        ChromePill(pick(d.lang, "الصوت", "Audio", "Audio")) { a.onAudio() }
+        Spacer(Modifier.width(8.dp))
+        ChromePill("CC") { a.onSubtitles() }
+        Spacer(Modifier.width(8.dp))
+        ChromePill("✕") { a.onExit() }
+        Spacer(Modifier.width(12.dp))
+        ChromeText(d.clock, 15, bold = true)
+    }
+}
+
+@Composable
+private fun BottomBar(d: ChromeData, a: ChromeActions) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).panel(d.controlStyle).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ChromeText(fmt(d.posMs), 12)
+            Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
+                val frac = if (d.live) 1f else (d.posMs.toFloat() / d.durMs).coerceIn(0f, 1f)
+                Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color(0xFF8B5CF6)))
+            }
+            if (d.live) LiveBadge() else ChromeText("-" + fmt(d.durMs - d.posMs), 12)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChromePill(if (d.favorite) "★" else "☆") { a.onFavorite() }
+                ChromePill("⧉ PiP") { a.onUnavailable() }
+                ChromePill("↺ Catch-up") { a.onUnavailable() }
+                ChromePill("Cast") { a.onUnavailable() }
+                d.speedLabel?.let { ChromePill(it) { a.onSpeed() } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChromePill("⏮") { a.onPrev() }
+                ChromePill("⏪10") { a.onSeek(-10_000L) }
+                ChromePill(if (d.playing) "❚❚" else "▶", big = true) { a.onTogglePlay() }
+                ChromePill("10⏩") { a.onSeek(10_000L) }
+                ChromePill("⏭") { a.onNext() }
+            }
+            Spacer(Modifier.width(1.dp))
+        }
+    }
+}
+
+@Composable
+private fun MiniEpg(d: ChromeData) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).panel(d.controlStyle)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ChromeText(pick(d.lang, "الآن", "Now", "Maintenant"), 12, color = Muted)
+        ChromeText(d.nowTitle ?: "—", 14, bold = true)
+        val s = d.nowStart
+        val e = d.nowEnd
+        if (s != null && e != null) ChromeText("${hm(s)} – ${hm(e)}", 12, color = Muted)
+        Box(Modifier.width(160.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
+            Box(Modifier.fillMaxWidth(d.epgFrac).fillMaxHeight().background(Color(0xFF8B5CF6)))
+        }
+        Spacer(Modifier.weight(1f))
+        ChromeText(pick(d.lang, "التالي", "Next", "Ensuite"), 12, color = Muted)
+        ChromeText(d.nextTitle ?: "—", 14)
+        d.nextStart?.let { ChromeText(hm(it), 12, color = Muted) }
+    }
+}
+
+@Composable
+private fun ChannelsPanel(d: ChromeData, a: ChromeActions, modifier: Modifier) {
+    Column(modifier.padding(16.dp).width(300.dp).fillMaxHeight(0.85f).panel(d.controlStyle).padding(12.dp)) {
+        ChromeText(pick(d.lang, "القنوات", "Channels", "Chaînes"), 14, bold = true)
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(d.channels) { i, ch ->
+                TvCard(
+                    onClick = { a.onPlayIndex(i) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    selected = i == d.curIndex,
+                ) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            ChromeText(ch.name, 14, bold = true)
+                            ChromeText(ch.group, 11, color = Muted)
+                        }
+                        LiveBadge()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Sliders(d: ChromeData, a: ChromeActions, modifier: Modifier) {
+    Row(
+        modifier.padding(16.dp).panel(d.controlStyle).padding(vertical = 12.dp, horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        VerticalBar(d.volume, "🔊", a.onVolume)
+        VerticalBar(d.brightness, "☀", a.onBrightness)
+    }
+}
+
+/** Vertical bar; drag up or down to change the value (0..1). */
+@Composable
+private fun VerticalBar(value: Float, icon: String, onChange: (Float) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChromeText(icon, 16)
+        Box(
+            Modifier.width(18.dp).height(180.dp).clip(RoundedCornerShape(9.dp)).background(Color(0x33FFFFFF))
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { change, _ ->
+                        onChange(1f - (change.position.y / size.height).coerceIn(0f, 1f))
+                    }
+                },
+        ) {
+            Box(
+                Modifier.fillMaxWidth().fillMaxHeight(value.coerceIn(0f, 1f)).align(Alignment.BottomCenter)
+                    .background(Color(0xFF8B5CF6)),
+            )
+        }
+        ChromeText("${(value * 100).roundToInt()}", 11, color = Muted)
+    }
+}
+
+@Composable
+private fun ChromePill(label: String, big: Boolean = false, onClick: () -> Unit) {
+    TvCard(
+        onClick = onClick,
+        modifier = Modifier.height(if (big) 56.dp else 40.dp).then(if (big) Modifier.width(72.dp) else Modifier),
+        shape = RoundedCornerShape(if (big) 28.dp else 10.dp),
+        background = if (big) Color(0xFF8B5CF6) else Color(0x33FFFFFF),
+    ) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            ChromeText(label, if (big) 20 else 13, bold = big)
+        }
+    }
+}
+
+@Composable
+private fun LiveBadge() = Tag("LIVE", Color(0xFFE5484D))
+
+@Composable
+private fun Tag(text: String, color: Color = Color(0x66FFFFFF)) {
+    Box(Modifier.clip(RoundedCornerShape(4.dp)).background(color).padding(horizontal = 7.dp, vertical = 2.dp)) {
+        ChromeText(text, 11, bold = true)
+    }
+}
+
+@Composable
+private fun ChromeText(text: String, size: Int = 14, bold: Boolean = false, color: Color = Color.White) {
+    Text(
+        text,
+        color = color,
+        fontSize = size.sp,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+private val Muted = Color(0xFFC9C2E6)
+
+private fun pick(lang: String, ar: String, en: String, fr: String): String = when (lang) {
+    "ar" -> ar
+    "fr" -> fr
+    else -> en
+}
+
+private fun Modifier.panel(style: String): Modifier = when (style) {
+    "classic" -> this.background(Color(0xF015161B), RoundedCornerShape(14.dp))
+    "minimal" -> this.background(
+        Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))), RoundedCornerShape(14.dp),
+    )
+    else -> this.background(Color(0x9912101E), RoundedCornerShape(16.dp))
+        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+}
+
+private fun fmt(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0L)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+}
+
+private fun hm(sec: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sec * 1000))
