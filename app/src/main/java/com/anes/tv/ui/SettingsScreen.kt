@@ -1,0 +1,442 @@
+package com.anes.tv.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SmartDisplay
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anes.tv.MainViewModel
+import com.anes.tv.R
+import com.anes.tv.data.DEFAULT_UA
+import com.anes.tv.data.Kind
+import com.anes.tv.data.ProfileType
+import com.anes.tv.features.PlayerDiagnostics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val PageBg = Color(0xFF0B0C0F)
+private val CardBg = Color(0xFF121316)
+private val Stroke = Color(0xFF2A2D33)
+private val ChipBg = Color(0xFF17181C)
+private val ChipSel = Color(0xFF3A465A)
+private val HeaderFrom = Color(0xFF0A0F18)
+private val HeaderTo = Color(0xFF10233F)
+private val IconBlue = Color(0xFF4C8DFF)
+private val Muted = Color(0xFF9AA3B2)
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+private fun SettingCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(CardBg).border(1.dp, Stroke, shape)) {
+        Row(
+            Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(HeaderFrom, HeaderTo))).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val box = RoundedCornerShape(14.dp)
+            Box(
+                Modifier.size(46.dp).clip(box).background(Color(0xFF0B1220)).border(1.dp, Stroke, box),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, null, tint = IconBlue, modifier = Modifier.size(24.dp)) }
+            Spacer(Modifier.width(14.dp))
+            Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+
+@Composable
+private fun Label(text: String) = Text(text, fontSize = 14.sp, color = Muted)
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    TvCard(onClick, Modifier.border(1.dp, Stroke, shape), shape = shape, background = if (selected) ChipSel else ChipBg) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 15.sp, color = Color.White, maxLines = 1)
+            if (selected) {
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = Color.White)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> Chips(options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (value, label) -> Chip(label, value == current) { onPick(value) } }
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 17.sp, color = Color.White)
+            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun LinkRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    TvCard(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), background = Color.Transparent) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = IconBlue, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(title, Modifier.weight(1f), fontSize = 17.sp, color = Color.White)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Muted)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaletteGrid(selectedId: String, ar: Boolean, onPick: (String) -> Unit) {
+    // Same order as the reference design (right-to-left, 4 per row).
+    val order = listOf("gold", "blue", "green", "red", "purple", "teal", "sky", "indigo", "pink", "orange", "lime", "slate")
+    val items = order.map { paletteById(it) }
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        maxItemsInEachRow = 4,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        items.forEach { p ->
+            val on = p.id == selectedId
+            TvCard(
+                { onPick(p.id) }, Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp), background = Color.Transparent,
+            ) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(58.dp).clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(p.accent2, p.accent)))
+                            .then(if (on) Modifier.border(3.dp, Color.White, CircleShape) else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) { if (on) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (ar) p.labelAr else p.labelEn, fontSize = 14.sp, maxLines = 1,
+                        color = Color.White, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit) {
+    val store = vm.repo.store
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var lang by remember { mutableStateOf(store.language) }
+    var weak by remember { mutableStateOf(store.weakDevice) }
+    var adaptive by remember { mutableStateOf(store.adaptiveCache) }
+    var autoUpdate by remember { mutableStateOf(store.autoUpdate) }
+    var translate by remember { mutableStateOf(store.translateLang) }
+    var subSize by remember { mutableStateOf(store.subtitleSize) }
+    var subColor by remember { mutableStateOf(store.subtitleColor) }
+    var subBg by remember { mutableStateOf(store.subtitleBg) }
+    var engine by remember { mutableStateOf(store.playerEngine) }
+    var decode by remember { mutableStateOf(store.decodeMode) }
+    var aspect by remember { mutableStateOf(store.aspect) }
+    var controlStyle by remember { mutableStateOf(store.controlStyle) }
+    var cacheMb by remember { mutableStateOf(store.cacheMb) }
+    var pre by remember { mutableStateOf(store.prebufferSeconds) }
+    var live by remember { mutableStateOf(store.liveFormat) }
+    var ua by remember { mutableStateOf(store.userAgent) }
+    var diag by remember { mutableStateOf<String?>(null) }
+    val paletteId by vm.palette.collectAsStateWithLifecycle()
+
+    val ar = lang == "ar"
+    fun t(a: String, e: String) = if (ar) a else e
+
+    val version = remember {
+        try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty() } catch (e: Exception) { "" }
+    }
+
+    // ---------------------------------------------------------------- cards
+    val languageCard: @Composable () -> Unit = {
+        SettingCard(t("اللغة", "Language"), Icons.Default.Language) {
+            Chips(listOf("ar" to "العربية", "en" to "English", "fr" to "Français"), lang) {
+                if (it != lang) {
+                    lang = it
+                    store.language = it
+                    ctx.findActivity()?.recreate()
+                }
+            }
+        }
+    }
+    val colorsCard: @Composable () -> Unit = {
+        SettingCard(t("ألوان التطبيق", "App colors"), Icons.Default.Palette) {
+            PaletteGrid(paletteId, ar) { vm.setPalette(it) }
+        }
+    }
+    val defaultPlayerCard: @Composable () -> Unit = {
+        SettingCard(t("المشغّل الافتراضي", "Default player"), Icons.Default.SmartDisplay) {
+            Chips(
+                listOf(
+                    "LIBVLC" to "LibVLC",
+                    "MEDIA3" to "ExoPlayer",
+                    "MX" to "MX Player",
+                    "ASK" to t("اختيار تطبيق خارجي", "Choose external app"),
+                ),
+                engine,
+            ) { engine = it; store.playerEngine = it }
+        }
+    }
+    val playerCard: @Composable () -> Unit = {
+        SettingCard(t("المشغّل", "Player"), Icons.Default.Tune) {
+            Label(t("هذه الخيارات تخص المشغّل الداخلي فقط", "These options apply to the built-in player only"))
+            Label(t("وضع فك التشفير", "Decoding mode"))
+            Chips(
+                listOf("auto" to t("تلقائي", "Auto"), "hardware" to t("عتاد (Hardware)", "Hardware"), "software" to t("برمجي (Software)", "Software")),
+                decode,
+            ) { decode = it; store.decodeMode = it }
+            Label(t("نسبة العرض الافتراضية", "Default aspect ratio"))
+            Chips(
+                listOf(
+                    "contain" to t("احتواء", "Fit"), "cover" to t("ملء الشاشة", "Fill screen"), "stretch" to t("تمديد", "Stretch"),
+                    "original" to t("الحجم الأصلي", "Original"), "16_9" to "16:9", "4_3" to "4:3",
+                ),
+                aspect,
+            ) { aspect = it; store.aspect = it }
+            Label(t("نمط لوحة التحكم", "Control panel style"))
+            Chips(
+                listOf("glass" to t("زجاجي", "Glass"), "classic" to t("كلاسيكي", "Classic"), "minimal" to t("بسيط", "Minimal"), "immersive" to t("غامر", "Immersive")),
+                controlStyle,
+            ) { controlStyle = it; store.controlStyle = it }
+            Label(t("حجم الذاكرة المؤقتة", "Cache size"))
+            Chips(listOf(32, 64, 128, 256).map { it to "$it MB" }, cacheMb) { cacheMb = it; store.cacheMb = it }
+            Label(t("التخزين المؤقت قبل التشغيل", "Buffer before playback"))
+            Chips(listOf(0, 5, 10, 20, 30).map { it to if (it == 0) t("إيقاف", "Off") else "$it s" }, pre) {
+                pre = it; store.prebufferSeconds = it
+            }
+            Label(t("صيغة البث المباشر", "Live stream format"))
+            Chips(listOf("auto" to t("تلقائي", "Auto"), "ts" to "TS", "m3u8" to "M3U8 (HLS)"), live) {
+                if (it != live) {
+                    live = it
+                    store.liveFormat = it
+                    vm.invalidate(Kind.LIVE)
+                }
+            }
+        }
+    }
+    val performanceCard: @Composable () -> Unit = {
+        SettingCard(t("الأداء", "Performance"), Icons.Default.Speed) {
+            ToggleRow(
+                t("وضع الأجهزة الضعيفة", "Low-end device mode"),
+                t("يقلّل الذاكرة والتخزين المؤقت ويسرّع الواجهة", "Reduces memory and cache, speeds up the UI"),
+                weak,
+            ) { weak = it; store.weakDevice = it }
+            ToggleRow(t("تكييف الذاكرة المؤقتة تلقائياً", "Adapt cache automatically"), null, adaptive) {
+                adaptive = it; store.adaptiveCache = it
+            }
+        }
+    }
+    val translateCard: @Composable () -> Unit = {
+        SettingCard(t("ترجمة التنزيلات التلقائية", "Automatic subtitle translation"), Icons.Default.Translate) {
+            Label(t("لغة الترجمة", "Translation language"))
+            Chips(
+                listOf(
+                    "ar" to "العربية", "en" to "English", "fr" to "Français", "de" to "Deutsch", "tr" to "Türkçe",
+                    "es" to "Español", "pt" to "Português", "fa" to "فارسی", "ru" to "Русский", "it" to "Italiano",
+                ),
+                translate,
+            ) { translate = it; store.translateLang = it }
+            Label(t("حجم الترجمة", "Subtitle size"))
+            Chips(
+                listOf(24 to t("صغير", "Small"), 36 to t("متوسط", "Medium"), 48 to t("كبير", "Large"), 64 to t("كبير جداً", "X-Large")),
+                subSize,
+            ) { subSize = it; store.subtitleSize = it }
+            Label(t("لون الكتابة", "Text color"))
+            Chips(
+                listOf(0xFFFFFF to t("أبيض", "White"), 0xFFFF00 to t("أصفر", "Yellow"), 0x00FFFF to t("سماوي", "Cyan"), 0x00FF00 to t("أخضر", "Green")),
+                subColor,
+            ) { subColor = it; store.subtitleColor = it }
+            Label(t("لون خلفية الكتابة", "Background color"))
+            Chips(
+                listOf(0x00000000 to t("بدون", "None"), 0x80000000.toInt() to "50%", 0xC0000000.toInt() to "75%", 0xFF000000.toInt() to t("أسود كامل", "Solid")),
+                subBg,
+            ) { subBg = it; store.subtitleBg = it }
+        }
+    }
+    val generalCard: @Composable () -> Unit = {
+        SettingCard(t("عام", "General"), Icons.Default.Settings) {
+            ToggleRow(t("التحديث التلقائي من السيرفر", "Auto-update from server"), null, autoUpdate) {
+                autoUpdate = it; store.autoUpdate = it
+            }
+            LinkRow(Icons.Default.Lock, t("الرقابة الأبوية", "Parental controls"), onFeatures)
+            LinkRow(Icons.Default.VisibilityOff, t("إخفاء تصنيفات", "Hide categories")) {
+                vm.message.value = t("هذه الميزة غير متاحة بعد", "This feature is not available yet")
+            }
+            LinkRow(Icons.Default.Speed, t("تشخيص الاتصال", "Connection diagnostics")) {
+                val p = vm.active.value
+                if (p == null) {
+                    diag = t("لا يوجد سيرفر نشط", "No active server")
+                } else {
+                    diag = t("جارٍ الفحص...", "Checking...")
+                    scope.launch {
+                        val target = if (p.type == ProfileType.XTREAM) p.host else p.url
+                        diag = withContext(Dispatchers.IO) {
+                            val d = PlayerDiagnostics().diagnose(target)
+                            t("الإنترنت: ", "Internet: ") + (if (d.internet) "✓" else "✗") +
+                                "\n" + t("السيرفر: ", "Server: ") + (when (d.hostReachable) { true -> "✓"; false -> "✗"; null -> "?" }) +
+                                "\n" + d.suggestion
+                        }
+                    }
+                }
+            }
+            LinkRow(Icons.Default.DeleteSweep, t("مسح الذاكرة المؤقتة", "Clear cache")) { vm.clearCache() }
+            OutlinedTextField(
+                value = ua,
+                onValueChange = { ua = it; store.userAgent = it.trim().ifEmpty { DEFAULT_UA } },
+                label = { Text(stringResourceUa()) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    val aboutCard: @Composable () -> Unit = {
+        SettingCard(t("حول التطبيق", "About"), Icons.Default.Info) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.SmartDisplay, null, tint = IconBlue, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("ANES TV", fontSize = 20.sp, color = Color.White)
+                    Text("v$version", fontSize = 15.sp, color = Muted)
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- page
+    Column(Modifier.fillMaxSize().background(PageBg)) {
+        ScreenHeader(t("الإعدادات", "Settings"), onBack)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 640.dp
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Banner(version)
+                if (wide) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            languageCard(); colorsCard(); defaultPlayerCard(); playerCard()
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            performanceCard(); translateCard(); generalCard(); aboutCard()
+                        }
+                    }
+                } else {
+                    languageCard(); performanceCard(); colorsCard(); translateCard(); defaultPlayerCard()
+                    generalCard(); playerCard(); aboutCard()
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    diag?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { diag = null },
+            title = { Text(t("تشخيص الاتصال", "Connection diagnostics")) },
+            text = { Text(msg) },
+            confirmButton = { TextButton({ diag = null }) { Text(t("إغلاق", "Close")) } },
+        )
+    }
+}
+
+@Composable
+private fun stringResourceUa(): String = androidx.compose.ui.res.stringResource(R.string.settings_user_agent)
+
+@Composable
+private fun Banner(version: String) {
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.fillMaxWidth().height(120.dp).clip(shape)
+            .background(Brush.horizontalGradient(listOf(Color(0xFF0B1424), HeaderTo)))
+            .border(1.dp, Stroke, shape).padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(painterResource(R.drawable.logo), null, Modifier.size(80.dp).clip(RoundedCornerShape(18.dp)))
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Text("ANES TV", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("v$version", fontSize = 16.sp, color = Muted)
+        }
+    }
+}
