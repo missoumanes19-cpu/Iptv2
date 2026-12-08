@@ -1,3 +1,0 @@
-Original Dart/Flutter source extracted from ANES-TV-LibVLC-FFmpeg-UIs.zip as a migration reference.
-Signing keystore and xtream_config.json were intentionally excluded for security.
-The original Flutter GitHub workflow was not copied; the repository root workflow builds the Native Android project.
