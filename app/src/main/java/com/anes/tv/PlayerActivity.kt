@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.media3.datasource.DefaultDataSource
 import com.anes.tv.features.SubtitleHelper
+import com.anes.tv.features.OpenSubtitlesClient
 import com.anes.tv.features.SmartSubtitles
 import com.anes.tv.features.SubtitleTranslator
 import android.view.KeyEvent

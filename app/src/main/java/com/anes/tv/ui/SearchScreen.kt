@@ -126,9 +126,3 @@ fun SearchScreen(vm: MainViewModel, onBack: () -> Unit, onPick: (Channel) -> Uni
         }
     }
 }
-
-private fun kindIcon(k: Kind) = when (k) {
-    Kind.VOD -> Icons.Default.Movie
-    Kind.SERIES -> Icons.Default.VideoLibrary
-    Kind.LIVE -> Icons.Default.LiveTv
-}
