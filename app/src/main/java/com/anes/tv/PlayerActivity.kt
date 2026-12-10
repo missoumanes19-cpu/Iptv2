@@ -234,7 +234,7 @@ class PlayerActivity : ComponentActivity() {
             .build()
         player.addListener(playerListener)
 
-        setContent { AnesTheme(store.paletteId) { PlayerUi() } }
+        setContent { AnesTheme(store.paletteId, store.uiStyle) { PlayerUi() } }
         play(index)
     }
 

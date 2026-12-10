@@ -56,8 +56,9 @@ import com.anes.tv.data.Kind
 @Composable
 private fun uiCardShape(): Shape = when (LocalUiStyle.current) {
     "classic" -> RoundedCornerShape(6.dp)
-    "minimal" -> RoundedCornerShape(4.dp)
-    "modern" -> RoundedCornerShape(18.dp)
+    "minimal" -> RoundedCornerShape(3.dp)
+    "modern" -> RoundedCornerShape(22.dp)
+    "launcher" -> RoundedCornerShape(16.dp)
     else -> RoundedCornerShape(12.dp)
 }
 
@@ -82,12 +83,20 @@ fun TvCard(
         else -> scheme.surface
     }
     val ring = if (background != null) Color.White else Accent
+    val focusWidth = if (LocalIsTv.current) 4.dp else 2.dp
+    val styleOverlay = when (LocalUiStyle.current) {
+        "classic" -> Color.Black.copy(alpha = .035f)
+        "minimal" -> Color.Transparent
+        "modern" -> Accent.copy(alpha = .055f)
+        "launcher" -> Accent.copy(alpha = .10f)
+        else -> Color.Transparent
+    }
     Box(
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
-            .background(fill)
-            .then(if (focused) Modifier.border(3.dp, ring, shape) else Modifier)
+            .background(if (styleOverlay == Color.Transparent) fill else fill.compositeOver(styleOverlay))
+            .then(if (focused) Modifier.border(focusWidth, ring, shape) else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         content = content,
     )

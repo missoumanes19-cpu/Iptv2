@@ -5,6 +5,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -59,7 +62,8 @@ fun AnesApp(vm: MainViewModel) {
         snackbarHost = { SnackbarHost(snack) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 1600.dp).fillMaxSize()) {
             when (dest) {
                 Dest.HOME -> HomeScreen(
                     vm,
@@ -95,6 +99,7 @@ fun AnesApp(vm: MainViewModel) {
                 Dest.FFMPEG -> FfmpegToolsScreen(onBack = { pop() })
                 Dest.RADIO -> RadioScreen(onBack = { pop() })
                 Dest.SERIES -> SeriesScreen(vm, onBack = { vm.closeSeries(); pop() }, onPlay = play)
+            }
             }
         }
     }

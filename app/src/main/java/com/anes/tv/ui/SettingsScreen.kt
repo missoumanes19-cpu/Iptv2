@@ -98,21 +98,21 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 @Composable
 private fun SettingCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = uiPanelShape()
     Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
         Row(
-            Modifier.fillMaxWidth().background(Brush.horizontalGradient(LocalPalette.current.homeGrad)).padding(16.dp),
+            Modifier.fillMaxWidth().background(Brush.horizontalGradient(LocalPalette.current.homeGrad)).padding(if (LocalIsTv.current) 22.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val box = RoundedCornerShape(14.dp)
             Box(
-                Modifier.size(46.dp).clip(box).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, box),
+                Modifier.size(if (LocalIsTv.current) 54.dp else 46.dp).clip(box).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, box),
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp)) }
             Spacer(Modifier.width(14.dp))
-            Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, fontSize = if (LocalIsTv.current) 22.sp else 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.padding(if (LocalIsTv.current) 22.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (LocalIsTv.current) 16.dp else 12.dp), content = content)
     }
 }
 
@@ -121,10 +121,10 @@ private fun Label(text: String) = Text(text, fontSize = 14.sp, color = MaterialT
 
 @Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    TvCard(onClick, Modifier.border(1.dp, Stroke, shape), shape = shape, background = if (selected) ChipSel else ChipBg) {
+    val shape = uiPanelShape()
+    TvCard(onClick, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape, background = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else MaterialTheme.colorScheme.surfaceVariant) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(label, fontSize = if (LocalIsTv.current) 17.sp else 15.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             if (selected) {
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = Color.White)
@@ -145,8 +145,8 @@ private fun <T> Chips(options: List<Pair<T, String>>, current: T, onPick: (T) ->
 private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, fontSize = if (LocalIsTv.current) 20.sp else 17.sp, color = MaterialTheme.colorScheme.onSurface)
+            if (subtitle != null) Text(subtitle, fontSize = if (LocalIsTv.current) 15.sp else 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = onChange)

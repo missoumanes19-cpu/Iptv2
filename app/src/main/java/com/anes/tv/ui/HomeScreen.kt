@@ -235,7 +235,7 @@ private fun HomeMenu(
                 active?.let { Text(it.name, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .72f), fontSize = 12.sp, maxLines = 1) }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Image(painterResource(R.drawable.logo), null, Modifier.size(84.dp))
+                Image(painterResource(R.drawable.logo), null, Modifier.size(if (LocalIsTv.current) 104.dp else 84.dp))
             }
 
             if (wide) {
@@ -255,7 +255,7 @@ private fun HomeMenu(
                         }
                     }
                     Column(Modifier.weight(4f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        listOf(search, diagnostics, ffmpeg, settings, reload, exit).forEach { MenuTile(it, Modifier.weight(1f).fillMaxWidth()) }
+                        listOf(diagnostics, settings, reload, exit).forEach { MenuTile(it, Modifier.weight(1f).fillMaxWidth()) }
                     }
                 }
             } else {
@@ -283,7 +283,7 @@ private fun HomeMenu(
 private fun MenuTile(t: Tile, modifier: Modifier) {
     val p = LocalPalette.current
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = uiPanelShape()
     // Launcher style: each tile has its own colour gradient (hue from the Flutter launcher).
     val launcher = LocalUiStyle.current == "launcher" && t.hue >= 0
     val fill = when {
@@ -296,7 +296,7 @@ private fun MenuTile(t: Tile, modifier: Modifier) {
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
             .background(fill)
-            .border(if (focused) 2.5.dp else 1.dp, if (focused) p.accent2 else Color(0x1FFFFFFF), shape)
+            .border(if (focused) (if (LocalIsTv.current) 4.dp else 2.5.dp) else 1.dp, if (focused) p.accent2 else Color(0x1FFFFFFF), shape)
             .clickable(onClick = t.onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -308,11 +308,11 @@ private fun MenuTile(t: Tile, modifier: Modifier) {
             }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(t.icon, null, Modifier.size(if (t.big) 76.dp else 30.dp), tint = Color.White)
+                Icon(t.icon, null, Modifier.size(if (t.big) { if (LocalIsTv.current) 88.dp else 76.dp } else if (LocalIsTv.current) 38.dp else 30.dp), tint = Color.White)
                 Spacer(Modifier.height(if (t.big) 14.dp else 4.dp))
                 Text(
                     t.label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    fontSize = if (t.big) 22.sp else 14.sp, lineHeight = if (t.big) 30.sp else 20.sp,
+                    fontSize = if (t.big) { if (LocalIsTv.current) 26.sp else 22.sp } else if (LocalIsTv.current) 17.sp else 14.sp, lineHeight = if (t.big) 34.sp else 22.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
