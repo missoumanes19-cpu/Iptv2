@@ -123,7 +123,7 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
             DiagRow(stringResource(R.string.diag_epg), epg.second.size.toString())
             DiagRow(stringResource(R.string.diag_engine), store.playerEngine)
-            DiagRow(stringResource(R.string.diag_version), version)
+            DiagRow(stringResource(R.string.diag_version), version ?: "—")
         }
     }
 }
