@@ -188,10 +188,11 @@ object DownloadQueue {
         val title = item.name.replace(Regex("\\[.*?]|\\|[^|]*\\||\\(\\d{4}\\)"), " ").replace(Regex("\\s+"), " ").trim()
         val client = OpenSubtitlesClient(http, store.osApiKey)
         val hasAccount = store.osApiKey.isNotBlank() && store.osUser.isNotBlank()
-        val pick = (if (hasAccount) runCatching { client.search(title, lang) }.getOrDefault(emptyList()) else emptyList())
+        val list = (if (hasAccount) runCatching { client.search(title, lang) }.getOrDefault(emptyList()) else emptyList())
             .ifEmpty { runCatching { client.searchLegacy(title, lang) }.getOrDefault(emptyList()) }
-            .firstOrNull() ?: return
-        val srt = pick.link?.let { client.downloadLegacy(it) } ?: client.download(pick.fileId, store.osUser, store.osPass)
+        val srt = list.asSequence().take(8).mapNotNull { r ->
+            runCatching { r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass) }.getOrNull()
+        }.firstOrNull { OpenSubtitlesClient.isUsable(it) } ?: return
         File(item.path.substringBeforeLast('.') + ".srt").writeText(srt)
     }
 

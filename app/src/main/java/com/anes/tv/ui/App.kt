@@ -80,7 +80,7 @@ fun AnesApp(vm: MainViewModel) {
                     onConnected = { while (stack.size > 1) pop() },
                     onFeatures = { push(Dest.FEATURES) },
                 )
-                Dest.SETTINGS -> SettingsScreen(vm, onBack = { pop() }, onFeatures = { push(Dest.FEATURES) })
+                Dest.SETTINGS -> SettingsScreen(vm, onBack = { pop() }, onFeatures = { push(Dest.FEATURES) }, onFfmpeg = { push(Dest.FFMPEG) })
                 Dest.FEATURES -> FeatureCenterScreen(onBack = { pop() })
                 Dest.SEARCH -> SearchScreen(
                     vm,

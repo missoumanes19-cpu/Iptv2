@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartDisplay
@@ -201,16 +202,16 @@ private fun PaletteGrid(selectedId: String, ar: Boolean, onPick: (String) -> Uni
 }
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit) {
+fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit = {}) {
     // A large system font size made the settings text oversized on TV; keep the designed size.
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
-        SettingsScreenContent(vm, onBack, onFeatures)
+        SettingsScreenContent(vm, onBack, onFeatures, onFfmpeg)
     }
 }
 
 @Composable
-private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit) {
+private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit) {
     val store = vm.repo.store
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -223,6 +224,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     var subSize by remember { mutableStateOf(store.subtitleSize) }
     var subColor by remember { mutableStateOf(store.subtitleColor) }
     var subBg by remember { mutableStateOf(store.subtitleBg) }
+    var translateEmail by remember { mutableStateOf(store.translateEmail) }
     var engine by remember { mutableStateOf(store.playerEngine) }
     var decode by remember { mutableStateOf(store.decodeMode) }
     var aspect by remember { mutableStateOf(store.aspect) }
@@ -386,6 +388,13 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 listOf(0x00000000 to t("بدون", "None"), 0x80000000.toInt() to "50%", 0xC0000000.toInt() to "75%", 0xFF000000.toInt() to t("أسود كامل", "Solid")),
                 subBg,
             ) { subBg = it; store.subtitleBg = it }
+            OutlinedTextField(
+                value = translateEmail,
+                onValueChange = { translateEmail = it; store.translateEmail = it },
+                singleLine = true,
+                label = { Text(t("بريدك الإلكتروني (لحصة ترجمة أكبر)", "Your e-mail (larger translation quota)")) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
     val generalCard: @Composable () -> Unit = {
@@ -394,6 +403,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 autoUpdate = it; store.autoUpdate = it
             }
             LinkRow(Icons.Default.Lock, t("الرقابة الأبوية", "Parental controls"), onFeatures)
+            LinkRow(Icons.Default.Build, t("أدوات FFmpeg", "FFmpeg tools"), onFfmpeg)
             LinkRow(Icons.Default.VisibilityOff, t("إخفاء تصنيفات", "Hide categories")) {
                 vm.message.value = t("هذه الميزة غير متاحة بعد", "This feature is not available yet")
             }

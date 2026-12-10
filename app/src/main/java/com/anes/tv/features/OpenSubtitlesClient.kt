@@ -67,7 +67,7 @@ class OpenSubtitlesClient(private val http: OkHttpClient, private val apiKey: St
         }
         http.newCall(Request.Builder().url(link).header("User-Agent", "ANES-TV v2.0").get().build()).execute().use { r ->
             check(r.isSuccessful) { "subtitle file HTTP ${r.code}" }
-            return String(r.body!!.bytes(), Charsets.UTF_8)
+            return decodeBytes(r.body!!.bytes())
         }
     }
 
@@ -112,7 +112,19 @@ class OpenSubtitlesClient(private val http: OkHttpClient, private val apiKey: St
             val raw = if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
                 java.util.zip.GZIPInputStream(bytes.inputStream()).use { it.readBytes() }
             } else bytes
-            return String(raw, Charsets.UTF_8)
+            return decodeBytes(raw)
+        }
+    }
+
+    companion object {
+        /** Like the Flutter version: a file must have at least 30 timed lines to be used. */
+        fun isUsable(srt: String): Boolean = Regex("-->").findAll(srt).count() >= 30
+
+        /** UTF-8 when valid, otherwise Windows-1256 (common for Arabic subtitles). */
+        fun decodeBytes(b: ByteArray): String = try {
+            Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(b)).toString().removePrefix("\uFEFF")
+        } catch (_: Exception) {
+            String(b, java.nio.charset.Charset.forName("windows-1256"))
         }
     }
 }

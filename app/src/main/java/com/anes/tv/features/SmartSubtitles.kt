@@ -75,10 +75,11 @@ object SmartSubtitles {
     private fun findEnglish(http: OkHttpClient, store: Store, title: String): String? {
         val client = OpenSubtitlesClient(http, store.osApiKey)
         val hasAccount = store.osApiKey.isNotBlank() && store.osUser.isNotBlank()
-        val pick = (if (hasAccount) runCatching { client.search(title, "en") }.getOrDefault(emptyList()) else emptyList())
+        val list = (if (hasAccount) runCatching { client.search(title, "en") }.getOrDefault(emptyList()) else emptyList())
             .ifEmpty { runCatching { client.searchLegacy(title, "en") }.getOrDefault(emptyList()) }
-            .firstOrNull() ?: return null
-        val raw = pick.link?.let { client.downloadLegacy(it) } ?: client.download(pick.fileId, store.osUser, store.osPass)
+        val raw = list.asSequence().take(8).mapNotNull { r ->
+            runCatching { r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass) }.getOrNull()
+        }.firstOrNull { OpenSubtitlesClient.isUsable(it) } ?: return null
         return raw.replace("\r\n", "\n")
     }
 

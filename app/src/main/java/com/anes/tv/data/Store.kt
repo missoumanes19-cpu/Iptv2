@@ -71,6 +71,11 @@ class Store(context: Context) {
         get() = sp.getString("server_type", "custom") ?: "custom"
         set(v) { sp.edit().putString("server_type", v).apply() }
 
+    /** Optional e-mail sent to the translation service: it raises the free daily quota. */
+    var translateEmail: String
+        get() = sp.getString("translate_email", "") ?: ""
+        set(v) { sp.edit().putString("translate_email", v.trim()).apply() }
+
     /** Smart preload: prepares a translated subtitle in the background while a movie plays. */
     var smartSub: Boolean
         get() = sp.getBoolean("smart_sub", false)

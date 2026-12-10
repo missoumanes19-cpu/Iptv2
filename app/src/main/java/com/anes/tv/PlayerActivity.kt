@@ -522,20 +522,26 @@ class PlayerActivity : ComponentActivity() {
             android.app.AlertDialog.Builder(this@PlayerActivity)
                 .setTitle(tr("اختر الترجمة", "Choose subtitle", "Choisir le sous-titre"))
                 .setItems(top.map { "${it.release.ifBlank { "—" }}  ·  ↓${it.downloads}" }.toTypedArray()) { _, i ->
-                    downloadOpenSub(top[i])
+                    downloadOpenSub(top, i)
                 }
                 .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
         }
     }
 
-    private fun downloadOpenSub(r: OpenSubtitlesClient.Result) {
+    /** Downloads the chosen subtitle; if it is not usable, the next results are tried (up to 8). */
+    private fun downloadOpenSub(list: List<OpenSubtitlesClient.Result>, chosen: Int) {
         flash(tr("جارٍ تحميل الترجمة...", "Downloading subtitle...", "Téléchargement..."))
         lifecycleScope.launch {
             try {
                 val srt = withContext(Dispatchers.IO) {
                     val client = OpenSubtitlesClient(buildHttpClient(store), store.osApiKey)
-                    val link = r.link
-                    if (link != null) client.downloadLegacy(link) else client.download(r.fileId, store.osUser, store.osPass)
+                    val order = (list.drop(chosen) + list.take(chosen)).take(8)
+                    order.asSequence().mapNotNull { r ->
+                        runCatching {
+                            r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass)
+                        }.getOrNull()
+                    }.firstOrNull { OpenSubtitlesClient.isUsable(it) }
+                        ?: throw IllegalStateException(tr("لم أجد ترجمة صالحة لهذا الفيلم", "No usable subtitle for this title", "Aucun sous-titre utilisable"))
                 }
                 val file = File(cacheDir, "opensub_${System.currentTimeMillis()}.srt").apply { writeText(srt) }
                 loadSubtitle(null, Uri.fromFile(file), false)

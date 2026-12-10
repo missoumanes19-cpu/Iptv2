@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /** Optional online translation via MyMemory. Avoid sending private subtitle content without consent. */
-class SubtitleTranslator {
+class SubtitleTranslator(private val email: String = "") {
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
 
     fun translate(text: String, source: String, target: String): String {
@@ -15,6 +15,7 @@ class SubtitleTranslator {
         val url = "https://api.mymemory.translated.net/get".toHttpUrl().newBuilder()
             .addQueryParameter("q", text)
             .addQueryParameter("langpair", (if (source.equals("auto", true)) "Autodetect" else source.lowercase()) + "|" + target.lowercase())
+            .apply { if (email.isNotBlank()) addQueryParameter("de", email) }
             .build()
         val request = Request.Builder().url(url).header("User-Agent", "ANES-TV/2").build()
         client.newCall(request).execute().use { response ->

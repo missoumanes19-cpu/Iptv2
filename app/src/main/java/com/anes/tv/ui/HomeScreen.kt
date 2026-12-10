@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -196,6 +197,7 @@ private fun HomeMenu(
     val movies = Tile(Icons.Default.Movie, stringResource(R.string.tab_movies)) { go(HomeSection.MOVIES, CAT_ALL) }
     val series = Tile(Icons.Default.VideoLibrary, stringResource(R.string.tab_series)) { go(HomeSection.SERIES, CAT_ALL) }
     val favorites = Tile(Icons.Default.Star, stringResource(R.string.tab_favorites)) { go(HomeSection.LIVE, CAT_FAV) }
+    val radioBig = Tile(Icons.Default.Radio, stringResource(R.string.tile_radio), hue = 200, onClick = onRadio)
     val server = Tile(Icons.Default.Dns, stringResource(R.string.tile_server), hue = 210, onClick = onServers)
     val search = Tile(Icons.Default.Search, stringResource(R.string.action_search), flat = true, onClick = onSearch)
     val downloads = Tile(Icons.Default.Download, stringResource(R.string.tile_downloads), flat = true, hue = 330, onClick = onDownloads)
@@ -224,6 +226,12 @@ private fun HomeMenu(
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                HeaderIcon(Icons.Default.Search, stringResource(R.string.action_search), onSearch)
+                Spacer(Modifier.width(8.dp))
+                HeaderIcon(Icons.Default.Star, stringResource(R.string.tab_favorites)) { go(HomeSection.LIVE, CAT_FAV) }
+                Spacer(Modifier.width(8.dp))
+                HeaderIcon(Icons.Default.Download, stringResource(R.string.tile_downloads), onDownloads)
+                Spacer(Modifier.width(12.dp))
                 active?.let { Text(it.name, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .72f), fontSize = 12.sp, maxLines = 1) }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -241,10 +249,13 @@ private fun HomeMenu(
                             MenuTile(movies, Modifier.weight(1f).fillMaxHeight())
                             MenuTile(series, Modifier.weight(1f).fillMaxHeight())
                         }
-                        MenuTile(favorites, Modifier.weight(1f).fillMaxWidth())
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            MenuTile(radioBig, Modifier.weight(1f).fillMaxHeight())
+                            MenuTile(server, Modifier.weight(1f).fillMaxHeight())
+                        }
                     }
                     Column(Modifier.weight(4f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        listOf(search, downloads, diagnostics, ffmpeg, radio, server, settings, reload, exit).forEach { MenuTile(it, Modifier.weight(1f).fillMaxWidth()) }
+                        listOf(search, diagnostics, ffmpeg, settings, reload, exit).forEach { MenuTile(it, Modifier.weight(1f).fillMaxWidth()) }
                     }
                 }
             } else {
@@ -255,7 +266,7 @@ private fun HomeMenu(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(listOf(live, movies, series, favorites, server, settings, reload, exit)) { t ->
+                    items(listOf(live, movies, series, radioBig, server, settings, reload, exit)) { t ->
                         MenuTile(t, Modifier.aspectRatio(1.5f))
                     }
                 }
@@ -605,4 +616,13 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
 private fun hm(epochSec: Long): String {
     val c = java.util.Calendar.getInstance().apply { timeInMillis = epochSec * 1000 }
     return "%02d:%02d".format(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
+}
+
+@Composable
+private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+    TvCard(onClick = onClick, modifier = Modifier.size(40.dp), shape = CircleShape, background = PanelBg) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(icon, description, Modifier.size(20.dp))
+        }
+    }
 }

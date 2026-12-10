@@ -56,7 +56,7 @@ object SubtitleHelper {
 
         val blocks = parse(text)
         require(blocks.isNotEmpty()) { t("ملف الترجمة فارغ أو غير صالح", "Subtitle file is empty or invalid") }
-        val translator = SubtitleTranslator()
+        val translator = SubtitleTranslator(com.anes.tv.data.Store(ctx).translateEmail)
         val out = Array(blocks.size) { blocks[it].body }
         var done = 0
         var failures = 0
@@ -85,7 +85,7 @@ object SubtitleHelper {
         }
         if (done == 0) {
             throw IllegalStateException(
-                t("فشلت الترجمة. ربما استُنفدت الحصة المجانية اليومية للخدمة.", "Translation failed. The service's free daily quota may be used up.")
+                t("فشلت الترجمة. ربما استُنفدت الحصة المجانية اليومية. أضف بريدك في الإعدادات لحصة أكبر.", "Translation failed. The free daily quota may be used up. Add your e-mail in Settings for a larger quota.")
             )
         }
         val f = File(dir, "translated.srt")
