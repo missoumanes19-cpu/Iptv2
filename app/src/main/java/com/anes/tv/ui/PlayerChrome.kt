@@ -196,7 +196,7 @@ private fun ImmersiveContent(d: ChromeData, a: ChromeActions, visible: Boolean) 
             }
 
             Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = responsiveDp(14.dp, 24.dp, 40.dp, 56.dp), vertical = responsiveDp(10.dp, 14.dp, 22.dp, 28.dp)),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 ToolItem("☰", pick(d.lang, "قائمة القنوات", "List of Chains", "Liste des chaînes")) { a.onChannels() }
@@ -213,27 +213,33 @@ private fun ImmersiveContent(d: ChromeData, a: ChromeActions, visible: Boolean) 
 
 @Composable
 private fun RoundButton(icon: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(52.dp).clip(CircleShape).background(Color(0xCC6A4BD8)).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { ChromeText(icon, 15, bold = true) }
+    TvCard(
+        onClick,
+        Modifier.size(responsiveDp(48.dp, 56.dp, 72.dp, 88.dp)),
+        shape = CircleShape,
+        background = Color(0xCC6A4BD8),
+    ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ChromeText(icon, 15, bold = true) } }
 }
 
 @Composable
 private fun BigControl(icon: String, onClick: () -> Unit) {
-    Box(Modifier.size(96.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        ChromeText(icon, 32, bold = true)
+    TvCard(onClick, Modifier.size(responsiveDp(76.dp, 96.dp, 128.dp, 152.dp)), shape = CircleShape, background = Color(0x55000000)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            ChromeText(icon, 32, bold = true)
+        }
     }
 }
 
 @Composable
 private fun ToolItem(icon: String, label: String, onClick: () -> Unit) {
-    Column(
-        Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+    TvCard(onClick, shape = RoundedCornerShape(10.dp), background = Color(0x33000000)) {
+        Column(
+        Modifier.padding(horizontal = responsiveDp(10.dp, 16.dp, 22.dp, 28.dp), vertical = responsiveDp(8.dp, 10.dp, 14.dp, 18.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ChromeText(icon, 18, bold = true)
         ChromeText(label, 11)
+        }
     }
 }
 
@@ -248,7 +254,7 @@ private fun TopBar(d: ChromeData, a: ChromeActions, modifier: Modifier) {
             Spacer(Modifier.width(12.dp))
         }
         Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color.White),
+            Modifier.size(responsiveDp(48.dp, 56.dp, 72.dp, 88.dp)).clip(RoundedCornerShape(10.dp)).background(Color.White),
             contentAlignment = Alignment.Center,
         ) { ChromeText(d.channelName.take(3), 12, bold = true, color = Color(0xFF1C2A4A)) }
         Spacer(Modifier.width(12.dp))
@@ -276,7 +282,7 @@ private fun BottomBar(d: ChromeData, a: ChromeActions) {
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
-                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color(0xFF8B5CF6)))
+                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Accent))
                 }
             }
             if (d.live) LiveBadge() else ChromeText("-" + fmt(d.durMs - d.posMs), 10)
@@ -317,7 +323,7 @@ private fun MiniEpg(d: ChromeData) {
         val e = d.nowEnd
         if (s != null && e != null) ChromeText("${hm(s)} – ${hm(e)}", 12, color = Muted)
         Box(Modifier.width(160.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
-            Box(Modifier.fillMaxWidth(d.epgFrac).fillMaxHeight().background(Color(0xFF8B5CF6)))
+            Box(Modifier.fillMaxWidth(d.epgFrac).fillMaxHeight().background(Accent))
         }
         Spacer(Modifier.weight(1f))
         ChromeText(pick(d.lang, "التالي", "Next", "Ensuite"), 12, color = Muted)
@@ -328,7 +334,7 @@ private fun MiniEpg(d: ChromeData) {
 
 @Composable
 private fun ChannelsPanel(d: ChromeData, a: ChromeActions, modifier: Modifier) {
-    Column(modifier.padding(16.dp).width(300.dp).fillMaxHeight(0.85f).panel(d.controlStyle).padding(12.dp)) {
+    Column(modifier.padding(responsiveDp(10.dp, 16.dp, 24.dp, 32.dp)).width(responsiveDp(260.dp, 300.dp, 380.dp, 460.dp)).fillMaxHeight(0.85f).panel(d.controlStyle).padding(12.dp)) {
         ChromeText(pick(d.lang, "القنوات", "Channels", "Chaînes"), 14, bold = true)
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -378,7 +384,7 @@ private fun VerticalBar(value: Float, icon: String, onChange: (Float) -> Unit, m
         ) {
             Box(
                 Modifier.fillMaxWidth().fillMaxHeight(value.coerceIn(0f, 1f)).align(Alignment.BottomCenter)
-                    .background(Color(0xFF8B5CF6)),
+                    .background(Accent),
             )
         }
         ChromeText("${(value * 100).roundToInt()}", 11, color = Muted)
@@ -391,7 +397,7 @@ private fun ChromePill(label: String, big: Boolean = false, onClick: () -> Unit)
         Modifier
             .height(if (big) 56.dp else 40.dp)
             .clip(RoundedCornerShape(if (big) 28.dp else 10.dp))
-            .background(if (big) Color(0xFF8B5CF6) else Color(0x33FFFFFF))
+            .background(if (big) Accent else Color(0x33FFFFFF))
             .clickable(onClick = onClick)
             .padding(horizontal = if (big) 22.dp else 12.dp),
         contentAlignment = Alignment.Center,
@@ -415,7 +421,7 @@ private fun ChromeText(text: String, size: Int = 14, bold: Boolean = false, colo
     Text(
         text,
         color = color,
-        fontSize = size.sp,
+        fontSize = responsiveSp(size.sp, (size * 1.12f).sp, (size * 1.35f).sp, (size * 1.55f).sp),
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
         maxLines = max,
         overflow = TextOverflow.Ellipsis,

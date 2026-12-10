@@ -72,7 +72,7 @@ fun FeatureCenterScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("مركز ميزات ANES TV", onBack)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(LocalResponsiveMetrics.current.contentPadding), verticalArrangement = Arrangement.spacedBy(LocalResponsiveMetrics.current.cardGap)) {
             item {
                 FeatureCard("النسخ الاحتياطي المشفر", "تشفير AES-GCM بمفتاح محفوظ داخل Android Keystore. النسخة قابلة للاستعادة على نفس الجهاز.") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,7 +141,7 @@ fun FeatureCenterScreen(onBack: () -> Unit) {
 @Composable
 private fun FeatureCard(title: String, description: String, content: @Composable () -> Unit) {
     TvCard(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.padding(LocalResponsiveMetrics.current.contentPadding), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             content()

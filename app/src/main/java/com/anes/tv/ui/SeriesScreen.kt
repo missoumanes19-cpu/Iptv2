@@ -50,12 +50,12 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s.series.name, onBack)
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = responsiveDp(12.dp, 18.dp, 32.dp, 44.dp)), verticalAlignment = Alignment.CenterVertically) {
             RemoteImage(
-                s.series.logo, Modifier.size(width = 80.dp, height = 120.dp).clip(RoundedCornerShape(10.dp)),
+                s.series.logo, Modifier.size(width = responsiveDp(72.dp, 100.dp, 148.dp, 180.dp), height = responsiveDp(108.dp, 150.dp, 222.dp, 270.dp)).clip(RoundedCornerShape(10.dp)),
                 ContentScale.Crop, kindIcon(Kind.SERIES),
             )
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(responsiveDp(12.dp, 16.dp, 24.dp, 32.dp)))
             Text(
                 s.series.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                 maxLines = 3, overflow = TextOverflow.Ellipsis,

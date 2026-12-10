@@ -50,8 +50,8 @@ fun AnesTheme(paletteId: String = "purple", uiStyle: String = "cinematic", conte
         onSurfaceVariant = p.muted,
         error = Color(0xFFFF6B6B),
     )
-    val config = LocalConfiguration.current
-    val isTv = config.smallestScreenWidthDp >= 600 || config.screenWidthDp >= 840
+    val responsive = rememberAnesResponsiveMetrics()
+    val isTv = responsive.isTv
     val shapes = when (uiStyle) {
         "classic" -> Shapes(RoundedCornerShape(4.dp), RoundedCornerShape(6.dp), RoundedCornerShape(8.dp), RoundedCornerShape(10.dp), RoundedCornerShape(12.dp))
         "minimal" -> Shapes(RoundedCornerShape(2.dp), RoundedCornerShape(3.dp), RoundedCornerShape(4.dp), RoundedCornerShape(6.dp), RoundedCornerShape(8.dp))
@@ -59,7 +59,12 @@ fun AnesTheme(paletteId: String = "purple", uiStyle: String = "cinematic", conte
         "launcher" -> Shapes(RoundedCornerShape(10.dp), RoundedCornerShape(14.dp), RoundedCornerShape(18.dp), RoundedCornerShape(22.dp), RoundedCornerShape(26.dp))
         else -> Shapes(RoundedCornerShape(8.dp), RoundedCornerShape(12.dp), RoundedCornerShape(16.dp), RoundedCornerShape(20.dp), RoundedCornerShape(24.dp))
     }
-    CompositionLocalProvider(LocalPalette provides p, LocalUiStyle provides uiStyle, LocalIsTv provides isTv) {
+    CompositionLocalProvider(
+        LocalPalette provides p,
+        LocalUiStyle provides uiStyle,
+        LocalIsTv provides isTv,
+        LocalResponsiveMetrics provides responsive,
+    ) {
         MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
     }
 }

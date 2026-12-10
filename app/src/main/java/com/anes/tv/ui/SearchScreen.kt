@@ -73,12 +73,13 @@ fun SearchScreen(vm: MainViewModel, onBack: () -> Unit, onPick: (Channel) -> Uni
         results = if (s.isEmpty()) emptyList() else all.filter { it.name.lowercase().contains(s) }.take(MAX_RESULTS)
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(LocalResponsiveMetrics.current.contentPadding)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+            TvCard(onBack, Modifier.size(responsiveDp(48.dp, 52.dp, 64.dp, 72.dp)), shape = RoundedCornerShape(22.dp)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
+                }
+            }
             Spacer(Modifier.size(8.dp))
             TextField(
                 value = query,
@@ -104,10 +105,13 @@ fun SearchScreen(vm: MainViewModel, onBack: () -> Unit, onPick: (Channel) -> Uni
             }
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(results, key = { it.favKey }) { ch ->
+                    TvCard(
+                        onClick = { onPick(ch) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .clickable { onPick(ch) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = responsiveDp(10.dp, 12.dp, 18.dp, 22.dp)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(kindIcon(ch.kind), null, Modifier.size(22.dp))
@@ -120,6 +124,7 @@ fun SearchScreen(vm: MainViewModel, onBack: () -> Unit, onPick: (Channel) -> Uni
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
+                    }
                     }
                 }
             }

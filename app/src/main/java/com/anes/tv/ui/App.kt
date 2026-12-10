@@ -25,11 +25,13 @@ import com.anes.tv.data.Channel
 import com.anes.tv.data.Kind
 import com.anes.tv.startPlayback
 
-enum class Dest { HOME, SERVERS, SETTINGS, SERIES, FEATURES, SEARCH, DOWNLOADS, DIAGNOSTICS, FFMPEG, RADIO }
+enum class Dest { HOME, SERVERS, SETTINGS, SERIES, FEATURES, SEARCH, DOWNLOADS, DIAGNOSTICS, FFMPEG, RADIO, DESIGNS }
 
 @Composable
 fun AnesApp(vm: MainViewModel) {
     val ctx = LocalContext.current
+    val fallbackPalette by vm.palette.collectAsStateWithLifecycle()
+    val fallbackStyle by vm.uiStyle.collectAsStateWithLifecycle()
     val stack = remember { mutableStateListOf(Dest.HOME) }
     val dest = stack.last()
 
@@ -63,9 +65,9 @@ fun AnesApp(vm: MainViewModel) {
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 1600.dp).fillMaxSize()) {
+            Box(Modifier.widthIn(max = 2000.dp).fillMaxSize()) {
             when (dest) {
-                Dest.HOME -> HomeScreen(
+                Dest.HOME -> IndependentDesign("home", fallbackPalette, fallbackStyle) { HomeScreen(
                     vm,
                     onServers = { push(Dest.SERVERS) },
                     onSettings = { push(Dest.SETTINGS) },
@@ -77,14 +79,14 @@ fun AnesApp(vm: MainViewModel) {
                     onDiagnostics = { push(Dest.DIAGNOSTICS) },
                     onFfmpeg = { push(Dest.FFMPEG) },
                     onRadio = { push(Dest.RADIO) },
-                )
-                Dest.SERVERS -> ServersScreen(
+                ) }
+                Dest.SERVERS -> IndependentDesign("servers", fallbackPalette, fallbackStyle) { ServersScreen(
                     vm,
                     onBack = { pop() },
                     onConnected = { while (stack.size > 1) pop() },
                     onFeatures = { push(Dest.FEATURES) },
-                )
-                Dest.SETTINGS -> SettingsScreen(vm, onBack = { pop() }, onFeatures = { push(Dest.FEATURES) }, onFfmpeg = { push(Dest.FFMPEG) })
+                ) }
+                Dest.SETTINGS -> IndependentDesign("settings", fallbackPalette, fallbackStyle) { SettingsScreen(vm, onBack = { pop() }, onFeatures = { push(Dest.FEATURES) }, onFfmpeg = { push(Dest.FFMPEG) }, onDesigns = { push(Dest.DESIGNS) }) }
                 Dest.FEATURES -> FeatureCenterScreen(onBack = { pop() })
                 Dest.SEARCH -> SearchScreen(
                     vm,
@@ -97,8 +99,9 @@ fun AnesApp(vm: MainViewModel) {
                 Dest.DOWNLOADS -> DownloadsScreen(onBack = { pop() })
                 Dest.DIAGNOSTICS -> DiagnosticsScreen(vm, onBack = { pop() })
                 Dest.FFMPEG -> FfmpegToolsScreen(onBack = { pop() })
-                Dest.RADIO -> RadioScreen(onBack = { pop() })
-                Dest.SERIES -> SeriesScreen(vm, onBack = { vm.closeSeries(); pop() }, onPlay = play)
+                Dest.RADIO -> IndependentDesign("radio", fallbackPalette, fallbackStyle) { RadioScreen(onBack = { pop() }) }
+                Dest.SERIES -> IndependentDesign("series", fallbackPalette, fallbackStyle) { SeriesScreen(vm, onBack = { vm.closeSeries(); pop() }, onPlay = play) }
+                Dest.DESIGNS -> DesignSettingsScreen(onBack = { pop() }, fallbackPalette = fallbackPalette, fallbackStyle = fallbackStyle)
             }
             }
         }

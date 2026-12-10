@@ -130,11 +130,13 @@ fun HomeScreen(
     onFfmpeg: () -> Unit = {},
     onRadio: () -> Unit = {},
 ) {
-    val palette = LocalPalette.current
     var section by rememberSaveable { mutableStateOf(HomeSection.MENU) }
     var category by rememberSaveable { mutableStateOf(CAT_ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     val active by vm.active.collectAsStateWithLifecycle()
+    val fallbackPalette by vm.palette.collectAsStateWithLifecycle()
+    val fallbackStyle by vm.uiStyle.collectAsStateWithLifecycle()
+    val designKey = when (section) { HomeSection.MENU -> "home"; HomeSection.MOVIES -> "movies"; HomeSection.SERIES -> "series"; HomeSection.LIVE -> "live" }
 
     BackHandler(enabled = section != HomeSection.MENU) { section = HomeSection.MENU }
 
@@ -146,6 +148,8 @@ fun HomeScreen(
         query = ""
     }
 
+    IndependentDesign(designKey, fallbackPalette, fallbackStyle) {
+    val palette = LocalPalette.current
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(palette.homeGrad))) {
         if (section == HomeSection.MENU) {
             HomeMenu(vm, go, onServers, onSettings, onExit, onPlay, onSearch, onDownloads, onDiagnostics, onFfmpeg, onRadio)
@@ -157,6 +161,7 @@ fun HomeScreen(
                 isXtream = active?.type == ProfileType.XTREAM, hasServer = active != null,
             )
         }
+    }
     }
 }
 
@@ -260,14 +265,14 @@ private fun HomeMenu(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(minSize = responsiveDp(148.dp, 184.dp, 250.dp, 310.dp)),
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(LocalResponsiveMetrics.current.contentPadding),
+                    horizontalArrangement = Arrangement.spacedBy(LocalResponsiveMetrics.current.cardGap),
+                    verticalArrangement = Arrangement.spacedBy(LocalResponsiveMetrics.current.cardGap),
                 ) {
                     items(listOf(live, movies, series, radioBig, server, settings, reload, exit)) { t ->
-                        MenuTile(t, Modifier.aspectRatio(1.5f))
+                        MenuTile(t, Modifier.aspectRatio(if (LocalIsTv.current) 1.7f else 1.35f))
                     }
                 }
             }
@@ -512,7 +517,7 @@ private fun Panes(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = if (wide) 126.dp else 104.dp),
+                columns = GridCells.Adaptive(minSize = LocalResponsiveMetrics.current.minPosterWidth),
                 modifier = Modifier.weight(if (wide) 4f else 1f).fillMaxHeight(),
                 contentPadding = PaddingValues(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(9.dp),

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.heightIn\nimport androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -83,7 +83,7 @@ fun TvCard(
         else -> scheme.surface
     }
     val ring = if (background != null) Color.White else Accent
-    val focusWidth = if (LocalIsTv.current) 4.dp else 2.dp
+    val focusWidth = LocalResponsiveMetrics.current.focusRing
     val styleOverlay = when (LocalUiStyle.current) {
         "classic" -> Color.Black.copy(alpha = .035f)
         "minimal" -> Color.Transparent
@@ -93,6 +93,10 @@ fun TvCard(
     }
     Box(
         modifier = modifier
+            .defaultMinSize(
+                minWidth = LocalResponsiveMetrics.current.minTouchTarget,
+                minHeight = LocalResponsiveMetrics.current.minTouchTarget,
+            )
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
             .background(if (styleOverlay == Color.Transparent) fill else fill.compositeOver(styleOverlay))
@@ -132,12 +136,12 @@ fun ChannelRow(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    TvCard(onClick, modifier.fillMaxWidth().heightIn(min = 72.dp), onLongClick) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            RemoteImage(ch.logo, Modifier.size(52.dp).clip(uiCardShape()), fallback = kindIcon(ch.kind))
-            Spacer(Modifier.width(12.dp))
+    TvCard(onClick, modifier.fillMaxWidth().heightIn(min = responsiveDp(64.dp, 76.dp, 96.dp, 112.dp)), onLongClick) {
+        Row(Modifier.padding(responsiveDp(9.dp, 12.dp, 18.dp, 22.dp)), verticalAlignment = Alignment.CenterVertically) {
+            RemoteImage(ch.logo, Modifier.size(responsiveDp(44.dp, 54.dp, 72.dp, 88.dp)).clip(uiCardShape()), fallback = kindIcon(ch.kind))
+            Spacer(Modifier.width(responsiveDp(10.dp, 12.dp, 18.dp, 22.dp)))
             Column(Modifier.weight(1f)) {
-                Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = if (LocalIsTv.current) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
                 if (ch.group.isNotBlank()) {
                     Text(
                         ch.group, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -166,13 +170,15 @@ fun PosterCard(
                 if (fav) {
                     Icon(
                         Icons.Default.Star, null, tint = Gold,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(responsiveDp(18.dp, 20.dp, 26.dp, 32.dp)),
                     )
                 }
             }
             Text(
-                ch.name, Modifier.padding(8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
+                ch.name,
+                Modifier.fillMaxWidth().padding(responsiveDp(6.dp, 8.dp, 12.dp, 14.dp)),
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = if (LocalIsTv.current) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall,
             )
         }
     }
@@ -188,10 +194,10 @@ fun NavChip(
     onClick: () -> Unit,
 ) {
     TvCard(onClick, modifier, shape = RoundedCornerShape(50), selected = selected) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Icon(icon, label, Modifier.size(20.dp))
+        Row(Modifier.padding(horizontal = responsiveDp(12.dp, 16.dp, 22.dp, 28.dp), vertical = responsiveDp(8.dp, 10.dp, 14.dp, 16.dp)), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) Icon(icon, label, Modifier.size(responsiveDp(18.dp, 22.dp, 28.dp, 34.dp)))
             if (icon != null && label != null) Spacer(Modifier.width(8.dp))
-            if (label != null) Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            if (label != null) Text(label, style = if (LocalIsTv.current) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -200,8 +206,8 @@ fun NavChip(
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     TvCard(onClick, modifier, shape = RoundedCornerShape(50), selected = true) {
         Text(
-            text, Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
-            style = MaterialTheme.typography.labelLarge,
+            text, Modifier.padding(horizontal = responsiveDp(18.dp, 24.dp, 34.dp, 42.dp), vertical = responsiveDp(10.dp, 12.dp, 18.dp, 22.dp)),
+            style = if (LocalIsTv.current) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
         )
     }
 }

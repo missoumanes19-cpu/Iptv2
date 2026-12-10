@@ -140,7 +140,7 @@ fun RadioScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { goBack() },
+                Modifier.size(responsiveDp(48.dp, 52.dp, 64.dp, 72.dp)).clip(RoundedCornerShape(22.dp)).clickable { goBack() },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
             Spacer(Modifier.width(10.dp))
@@ -153,7 +153,7 @@ fun RadioScreen(onBack: () -> Unit) {
                 Text(stringResource(R.string.radio_favorites))
             }
             Spacer(Modifier.width(8.dp))
-            Globe(lat = globeLat, lon = globeLon, size = 96.dp)
+            Globe(lat = globeLat, lon = globeLon, size = responsiveDp(64.dp, 80.dp, 112.dp, 136.dp))
         }
         Spacer(Modifier.height(10.dp))
 

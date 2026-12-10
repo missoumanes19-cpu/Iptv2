@@ -122,6 +122,7 @@ import com.anes.tv.data.Store
 import com.anes.tv.data.XtreamApi
 import com.anes.tv.data.buildHttpClient
 import com.anes.tv.ui.AnesTheme
+import com.anes.tv.ui.IndependentDesign
 import com.anes.tv.ui.Gold
 import com.anes.tv.ui.TvCard
 import kotlinx.coroutines.CancellationException
@@ -234,7 +235,7 @@ class PlayerActivity : ComponentActivity() {
             .build()
         player.addListener(playerListener)
 
-        setContent { AnesTheme(store.paletteId, store.uiStyle) { PlayerUi() } }
+        setContent { AnesTheme(store.paletteId, store.uiStyle) { IndependentDesign("player", store.paletteId, store.uiStyle) { PlayerUi() } } }
         play(index)
     }
 

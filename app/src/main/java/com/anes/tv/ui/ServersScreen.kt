@@ -213,7 +213,7 @@ private fun SourceCard(
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    TvCard(onClick, modifier.height(150.dp), shape = RoundedCornerShape(16.dp)) {
+    TvCard(onClick, modifier.height(responsiveDp(128.dp, 150.dp, 190.dp, 220.dp)), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(CardBlue),

@@ -202,16 +202,16 @@ private fun PaletteGrid(selectedId: String, ar: Boolean, onPick: (String) -> Uni
 }
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit = {}) {
+fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit = {}, onDesigns: () -> Unit = {}) {
     // A large system font size made the settings text oversized on TV; keep the designed size.
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
-        SettingsScreenContent(vm, onBack, onFeatures, onFfmpeg)
+        SettingsScreenContent(vm, onBack, onFeatures, onFfmpeg, onDesigns)
     }
 }
 
 @Composable
-private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit) {
+private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit, onDesigns: () -> Unit) {
     val store = vm.repo.store
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -399,6 +399,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     }
     val generalCard: @Composable () -> Unit = {
         SettingCard(t("عام", "General"), Icons.Default.Settings) {
+            LinkRow(Icons.Default.Palette, t("تصميم مستقل لكل واجهة", "Independent screen designs"), onDesigns)
             ToggleRow(t("التحديث التلقائي من السيرفر", "Auto-update from server"), null, autoUpdate) {
                 autoUpdate = it; store.autoUpdate = it
             }
