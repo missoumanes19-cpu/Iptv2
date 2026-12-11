@@ -109,11 +109,13 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
                 val isEpFav: (Channel) -> Boolean = { ep -> favorites.any { it.favKey == ep.favKey } }
                 val toggleEp: (Channel) -> Unit = { ep -> vm.toggleFavorite(ep) }
 
+                Box(Modifier.fillMaxWidth().weight(1f)) {
                 when (style) {
                     "wall" -> SeriesWall(s.series.name, s.series.logo, isFav, onFav, seasons, season, onPick, eps, isEpFav, toggleEp, onPlay, onDownload)
                     "guide" -> SeriesGuide(s.series.name, s.series.logo, isFav, onFav, seasons, season, onPick, eps, isEpFav, toggleEp, onPlay, onDownload)
                     "console" -> SeriesConsole(s.series.name, s.series.logo, isFav, onFav, seasons, season, onPick, eps, isEpFav, toggleEp, onPlay, onDownload)
                     else -> SeriesList(s.series.name, s.series.logo, isFav, onFav, seasons, season, onPick, eps, isEpFav, toggleEp, onPlay, onDownload)
+                }
                 }
             }
         }
@@ -161,7 +163,7 @@ private fun SeriesList(
     eps: List<Channel>, isEpFav: (Channel) -> Boolean, toggleEp: (Channel) -> Unit,
     onPlay: (List<Channel>, Int) -> Unit, onDownload: (Channel) -> Unit,
 ) {
-    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item { SeriesHeader(name, logo, fav, onFav) }
         item { SeasonChips(seasons, season, onPick) }
         itemsIndexed(eps) { i, ep ->
@@ -187,7 +189,7 @@ private fun SeriesWall(
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = responsiveDp(190.dp, 230.dp, 300.dp, 340.dp)),
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -233,7 +235,7 @@ private fun SeriesGuide(
     eps: List<Channel>, isEpFav: (Channel) -> Boolean, toggleEp: (Channel) -> Unit,
     onPlay: (List<Channel>, Int) -> Unit, onDownload: (Channel) -> Unit,
 ) {
-    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item { SeriesHeader(name, logo, fav, onFav) }
         item { SeasonChips(seasons, season, onPick) }
         itemsIndexed(eps) { i, ep ->
