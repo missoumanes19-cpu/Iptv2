@@ -22,6 +22,9 @@ fun uiPanelShape() = when (LocalUiStyle.current) {
     "minimal" -> RoundedCornerShape(3.dp)
     "modern" -> RoundedCornerShape(22.dp)
     "launcher" -> RoundedCornerShape(16.dp)
+    "wall" -> RoundedCornerShape(18.dp)
+    "guide" -> RoundedCornerShape(8.dp)
+    "console" -> RoundedCornerShape(14.dp)
     else -> RoundedCornerShape(12.dp)
 }
 

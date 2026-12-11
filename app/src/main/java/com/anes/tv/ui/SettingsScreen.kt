@@ -298,6 +298,9 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                     "modern" to t("حديث", "Modern"),
                     "classic" to t("كلاسيكي", "Classic"),
                     "minimal" to t("بسيط", "Minimal"),
+                    "wall" to t("جدار الملصقات", "Poster wall"),
+                    "guide" to t("دليل البرامج", "Program guide"),
+                    "console" to t("لوحة التحكم", "Console"),
                 ), uiStyle,
             ) { vm.setUiStyle(it) }
         }

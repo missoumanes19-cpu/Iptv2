@@ -73,12 +73,11 @@ object SmartSubtitles {
     }
 
     private fun findEnglish(http: OkHttpClient, store: Store, title: String): String? {
-        // Smart Preload needs the OpenSubtitles API key; without it, it fails quietly.
-        // The legacy endpoint is used only as a fallback when the API finds nothing, as elsewhere in the app.
-        if (store.osApiKey.isBlank()) return null
+        // Works without an account (public endpoint, as in the Flutter version). The official API is used when a key is set.
         val client = OpenSubtitlesClient(http, store.osApiKey)
-        val list = runCatching { client.search(title, "en") }.getOrDefault(emptyList())
-            .ifEmpty { runCatching { client.searchLegacy(title, "en") }.getOrDefault(emptyList()) }
+        val list = if (store.osApiKey.isBlank()) runCatching { client.searchLegacy(title, "en") }.getOrDefault(emptyList())
+            else runCatching { client.search(title, "en") }.getOrDefault(emptyList())
+                .ifEmpty { runCatching { client.searchLegacy(title, "en") }.getOrDefault(emptyList()) }
         val raw = list.asSequence().take(8).mapNotNull { r ->
             runCatching { r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass) }.getOrNull()
         }.firstOrNull { OpenSubtitlesClient.isUsable(it) } ?: return null

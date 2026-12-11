@@ -273,7 +273,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setUiStyle(style: String) {
-        val safe = style.takeIf { it in setOf("cinematic", "modern", "classic", "minimal", "launcher") } ?: "cinematic"
+        val safe = style.takeIf { it in setOf("cinematic", "modern", "classic", "minimal", "launcher", "wall", "guide", "console") } ?: "cinematic"
         store.uiStyle = safe
         uiStyle.value = safe
     }

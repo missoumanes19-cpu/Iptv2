@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -245,7 +249,12 @@ private fun HomeMenu(
                 Image(painterResource(R.drawable.logo), null, Modifier.size(if (LocalIsTv.current) 104.dp else 84.dp))
             }
 
-            if (wide) {
+            if (LocalUiStyle.current in AltMenuStyles) {
+                HomeAltMenu(
+                    listOf(live, movies, series, favorites, radioBig, downloads, server, ffmpeg, diagnostics, settings, reload, exit),
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+            } else if (wide) {
                 Row(
                     Modifier.weight(1f).fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 10.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -487,9 +496,11 @@ private fun Panes(
         }
     }
 
-    Row(Modifier.fillMaxSize()) {
-        // ---- categories
-        LazyColumn(Modifier.width(if (wide) 180.dp else 110.dp).fillMaxHeight(), contentPadding = PaddingValues(6.dp)) {
+    val style = LocalUiStyle.current
+
+    // ---- category rail (side) — the "console" style uses a chip row on top instead
+    val rail: @Composable (Modifier) -> Unit = { m ->
+        LazyColumn(m, contentPadding = PaddingValues(6.dp)) {
             items(cats.size) { i ->
                 val (key, label, count) = cats[i]
                 val on = key == category
@@ -504,87 +515,195 @@ private fun Panes(
                 }
             }
         }
-        Box(Modifier.width(2.dp).fillMaxHeight().background(Divider))
+    }
+    val chips: @Composable () -> Unit = {
+        LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(cats.size) { i ->
+                val (key, label, count) = cats[i]
+                NavChip("$label · $count", null, key == category) { onCategory(key) }
+            }
+        }
+    }
 
-        // ---- content browser: the interface style decides the look for live, movies and series alike
-        if (LocalUiStyle.current in setOf("classic", "minimal")) {
-            LazyColumn(
-                Modifier.weight(if (wide) 4f else 1f).fillMaxHeight(),
-                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                itemsIndexed(shown) { i, ch ->
-                    val on = cur != null && ch.favKey == cur.favKey
-                    TvCard(
-                        onClick = { if (!wide || on) play(ch, i) else selKey = ch.favKey },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        onLongClick = { vm.toggleFavorite(ch) },
-                        shape = RoundedCornerShape(12.dp),
-                        background = if (on) Color(0x663A5273) else PanelBg,
-                    ) {
-                        Row(Modifier.padding(horizontal = 9.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${i + 1}", Modifier.width(28.dp), fontSize = 12.sp, color = if (on) Gold else Color(0xB3FFFFFF), maxLines = 1)
-                            RemoteImage(ch.logo, Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x42000000)), fallback = kindIcon(ch.kind))
-                            Spacer(Modifier.width(10.dp))
-                            Text(ch.name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) Gold else MaterialTheme.colorScheme.onSurface)
-                            if (ch.favKey in favKeys) Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
-                        }
+    // ---- browsers: each interface style has its own layout
+    val listBrowser: @Composable (Modifier) -> Unit = { m ->
+        LazyColumn(m, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            itemsIndexed(shown) { i, ch ->
+                val on = cur != null && ch.favKey == cur.favKey
+                TvCard(
+                    onClick = { if (!wide || on) play(ch, i) else selKey = ch.favKey },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    onLongClick = { vm.toggleFavorite(ch) },
+                    shape = RoundedCornerShape(12.dp),
+                    background = if (on) Color(0x663A5273) else PanelBg,
+                ) {
+                    Row(Modifier.padding(horizontal = 9.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}", Modifier.width(28.dp), fontSize = 12.sp, color = if (on) Gold else Color(0xB3FFFFFF), maxLines = 1)
+                        RemoteImage(ch.logo, Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x42000000)), fallback = kindIcon(ch.kind))
+                        Spacer(Modifier.width(10.dp))
+                        Text(ch.name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) Gold else MaterialTheme.colorScheme.onSurface)
+                        if (ch.favKey in favKeys) Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
                     }
                 }
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = LocalResponsiveMetrics.current.minPosterWidth),
-                modifier = Modifier.weight(if (wide) 4f else 1f).fillMaxHeight(),
-                contentPadding = PaddingValues(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(shown) { ch ->
-                    val index = shown.indexOfFirst { it.favKey == ch.favKey }.coerceAtLeast(0)
-                    val on = cur != null && ch.favKey == cur.favKey
-                    TvCard(
-                        onClick = { if (!wide || on) play(ch, index) else selKey = ch.favKey },
-                        onLongClick = { vm.toggleFavorite(ch) },
-                        shape = RoundedCornerShape(13.dp),
-                        background = if (on) Color(0x663A5273) else PanelBg,
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)).background(Color(0xFF171D28)), contentAlignment = Alignment.Center) {
-                                RemoteImage(ch.logo, Modifier.fillMaxSize(), ContentScale.Crop, kindIcon(ch.kind))
-                                if (ch.favKey in favKeys) {
-                                    Icon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp), tint = Gold)
-                                }
-                                if (ch.kind != Kind.LIVE) {
-                                    Box(
-                                        Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                                            .clip(CircleShape).background(Color(0xCC111111))
-                                            .clickable { enqueueDownload(ch) }.padding(8.dp),
-                                    ) { Icon(Icons.Default.Download, "تنزيل", Modifier.size(18.dp), tint = Color.White) }
-                                }
+        }
+    }
+
+    val gridBrowser: @Composable (Modifier) -> Unit = { m ->
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = LocalResponsiveMetrics.current.minPosterWidth),
+            modifier = m,
+            contentPadding = PaddingValues(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(shown) { ch ->
+                val index = shown.indexOfFirst { it.favKey == ch.favKey }.coerceAtLeast(0)
+                val on = cur != null && ch.favKey == cur.favKey
+                TvCard(
+                    onClick = { if (!wide || on) play(ch, index) else selKey = ch.favKey },
+                    onLongClick = { vm.toggleFavorite(ch) },
+                    shape = RoundedCornerShape(13.dp),
+                    background = if (on) Color(0x663A5273) else PanelBg,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)).background(Color(0xFF171D28)), contentAlignment = Alignment.Center) {
+                            RemoteImage(ch.logo, Modifier.fillMaxSize(), ContentScale.Crop, kindIcon(ch.kind))
+                            if (ch.favKey in favKeys) {
+                                Icon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp), tint = Gold)
                             }
-                            Text(ch.name, Modifier.fillMaxWidth(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
-                                color = if (on) Gold else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Start)
+                            if (ch.kind != Kind.LIVE) {
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                                        .clip(CircleShape).background(Color(0xCC111111))
+                                        .clickable { enqueueDownload(ch) }.padding(8.dp),
+                                ) { Icon(Icons.Default.Download, "تنزيل", Modifier.size(18.dp), tint = Color.White) }
+                            }
+                        }
+                        Text(ch.name, Modifier.fillMaxWidth(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
+                            color = if (on) Gold else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Start)
+                    }
+                }
+            }
+        }
+    }
+
+    // "guide": text-first rows with the group as a subtitle and the position number on the left.
+    val guideBrowser: @Composable (Modifier) -> Unit = { m ->
+        LazyColumn(m, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(shown) { i, ch ->
+                val on = cur != null && ch.favKey == cur.favKey
+                TvCard(
+                    onClick = { if (!wide || on) play(ch, i) else selKey = ch.favKey },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 70.dp),
+                    onLongClick = { vm.toggleFavorite(ch) },
+                    shape = RoundedCornerShape(8.dp),
+                    background = if (on) Color(0x663A5273) else PanelBg,
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}", Modifier.width(44.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            color = if (on) Gold else Color(0x99FFFFFF), maxLines = 1)
+                        Column(Modifier.weight(1f)) {
+                            Text(ch.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (on) Gold else MaterialTheme.colorScheme.onSurface)
+                            if (ch.group.isNotBlank()) {
+                                Text(ch.group, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xB3FFFFFF))
+                            }
+                        }
+                        if (ch.favKey in favKeys) Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
+                        if (ch.kind != Kind.LIVE) {
+                            Box(Modifier.padding(start = 8.dp).clip(CircleShape).clickable { enqueueDownload(ch) }.padding(6.dp)) {
+                                Icon(Icons.Default.Download, "تنزيل", Modifier.size(18.dp), tint = Color.White)
+                            }
                         }
                     }
                 }
             }
         }
+    }
 
-        // ---- preview (wide screens only)
-        if (wide) {
-            Box(Modifier.width(2.dp).fillMaxHeight().background(Divider))
-            if (cur == null) {
-                Box(Modifier.weight(5f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.pick_channel), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // "wall": large posters with the title printed over a dark gradient.
+    val wallBrowser: @Composable (Modifier) -> Unit = { m ->
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = if (wide) 150.dp else 112.dp),
+            modifier = m,
+            contentPadding = PaddingValues(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(shown) { ch ->
+                val index = shown.indexOfFirst { it.favKey == ch.favKey }.coerceAtLeast(0)
+                val on = cur != null && ch.favKey == cur.favKey
+                TvCard(
+                    onClick = { if (!wide || on) play(ch, index) else selKey = ch.favKey },
+                    onLongClick = { vm.toggleFavorite(ch) },
+                    shape = RoundedCornerShape(16.dp),
+                    background = if (on) Color(0x663A5273) else PanelBg,
+                ) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0xFF171D28))) {
+                        RemoteImage(ch.logo, Modifier.fillMaxSize(), ContentScale.Crop, kindIcon(ch.kind))
+                        Box(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE000000)))),
+                        )
+                        Text(
+                            ch.name, Modifier.align(Alignment.BottomStart).padding(10.dp).fillMaxWidth(),
+                            fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            color = if (on) Gold else Color.White,
+                        )
+                        if (ch.favKey in favKeys) {
+                            Icon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(8.dp).size(18.dp), tint = Gold)
+                        }
+                    }
                 }
-            } else {
-                Preview(
-                    vm, cur, cur.favKey in favKeys,
-                    onPlay = { play(cur, shown.indexOfFirst { it.favKey == cur.favKey }.coerceAtLeast(0)) },
-                    modifier = Modifier.weight(5f).fillMaxHeight(),
-                )
+            }
+        }
+    }
+
+    val browser: @Composable (Modifier) -> Unit = { m ->
+        when (style) {
+            "classic", "minimal" -> listBrowser(m)
+            "guide" -> guideBrowser(m)
+            "wall" -> wallBrowser(m)
+            else -> gridBrowser(m)
+        }
+    }
+
+    val preview: @Composable (Modifier) -> Unit = { m ->
+        if (cur == null) {
+            Box(m, contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.pick_channel), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            Preview(
+                vm, cur, cur.favKey in favKeys,
+                onPlay = { play(cur, shown.indexOfFirst { it.favKey == cur.favKey }.coerceAtLeast(0)) },
+                modifier = m,
+            )
+        }
+    }
+
+    if (style == "console") {
+        Column(Modifier.fillMaxSize()) {
+            chips()
+            Box(Modifier.fillMaxWidth().height(2.dp).background(Divider))
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                browser(Modifier.weight(if (wide) 4f else 1f).fillMaxHeight())
+                if (wide) {
+                    Box(Modifier.width(2.dp).fillMaxHeight().background(Divider))
+                    preview(Modifier.weight(5f).fillMaxHeight())
+                }
+            }
+        }
+    } else {
+        Row(Modifier.fillMaxSize()) {
+            rail(Modifier.width(if (wide) 180.dp else 110.dp).fillMaxHeight())
+            Box(Modifier.width(2.dp).fillMaxHeight().background(Divider))
+            browser(Modifier.weight(if (wide) 4f else 1f).fillMaxHeight())
+            if (wide) {
+                Box(Modifier.width(2.dp).fillMaxHeight().background(Divider))
+                preview(Modifier.weight(5f).fillMaxHeight())
             }
         }
     }
@@ -660,6 +779,109 @@ private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Un
     TvCard(onClick = onClick, modifier = Modifier.size(40.dp), shape = CircleShape, background = PanelBg) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(icon, description, Modifier.size(20.dp))
+        }
+    }
+}
+
+// ============================ alternative home layouts ============================
+
+internal val AltMenuStyles = setOf("wall", "guide", "console")
+
+@Composable
+private fun HomeAltMenu(tiles: List<Tile>, modifier: Modifier) {
+    when (LocalUiStyle.current) {
+        "wall" -> LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = responsiveDp(150.dp, 190.dp, 260.dp, 320.dp)),
+            modifier = modifier,
+            contentPadding = PaddingValues(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) { items(tiles) { t -> WallTile(t, Modifier.fillMaxWidth().aspectRatio(0.72f)) } }
+        "guide" -> LazyColumn(
+            modifier,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) { items(tiles) { t -> GuideTile(t) } }
+        else -> ConsoleHome(tiles, modifier)
+    }
+}
+
+@Composable
+private fun WallTile(t: Tile, modifier: Modifier) {
+    val p = LocalPalette.current
+    val brush = if (t.flat) Brush.linearGradient(listOf(PanelBg, PanelBg)) else Brush.verticalGradient(p.tileGrad)
+    TvCard(onClick = t.onClick, modifier = modifier, shape = RoundedCornerShape(18.dp), background = PanelBg) {
+        Box(Modifier.fillMaxSize().background(brush)) {
+            Icon(t.icon, null, Modifier.align(Alignment.TopStart).padding(16.dp).size(34.dp), tint = Color.White)
+            Text(
+                t.label, Modifier.align(Alignment.BottomStart).padding(14.dp),
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuideTile(t: Tile) {
+    val p = LocalPalette.current
+    val accent = if (t.hue >= 0) Color.hsl(t.hue.toFloat(), .6f, .5f) else p.accent
+    TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(72.dp), shape = RoundedCornerShape(10.dp), background = PanelBg) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(accent), contentAlignment = Alignment.Center) {
+                Icon(t.icon, null, Modifier.size(24.dp), tint = Color.White)
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(t.label, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Default.ChevronRight, null, Modifier.size(24.dp), tint = Color(0x99FFFFFF))
+        }
+    }
+}
+
+/** "console": a list of the sections on the left and a large hero for the first one (live TV). */
+@Composable
+private fun ConsoleHome(tiles: List<Tile>, modifier: Modifier) {
+    val p = LocalPalette.current
+    val hero = tiles.first()
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(
+            Modifier.width(responsiveDp(190.dp, 230.dp, 290.dp, 330.dp)).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(tiles) { t ->
+                TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp), background = PanelBg) {
+                    Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(t.icon, null, Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            TvCard(onClick = hero.onClick, Modifier.fillMaxWidth().weight(1.4f), shape = RoundedCornerShape(24.dp), background = PanelBg) {
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(p.homeGrad))) {
+                    Icon(hero.icon, null, Modifier.align(Alignment.TopEnd).padding(24.dp).size(72.dp), tint = Color.White.copy(alpha = .85f))
+                    Text(
+                        hero.label, Modifier.align(Alignment.BottomStart).padding(24.dp),
+                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 34.sp,
+                    )
+                }
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 150.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(tiles.drop(1)) { t ->
+                    TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(96.dp), shape = RoundedCornerShape(14.dp), background = PanelBg) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            Icon(t.icon, null, Modifier.size(24.dp))
+                            Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
         }
     }
 }

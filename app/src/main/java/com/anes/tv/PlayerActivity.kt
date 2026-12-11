@@ -482,21 +482,7 @@ class PlayerActivity : ComponentActivity() {
                 when (i) {
                     osLanguages.size -> askOpenSubsCredentials {}
                     osLanguages.size + 1 -> {
-                        if (!store.smartSub && (store.osApiKey.isBlank() || store.osUser.isBlank() || store.osPass.isBlank())) {
-                            android.app.AlertDialog.Builder(this)
-                                .setTitle("ANES Smart Preload")
-                                .setMessage(tr(
-                                    "يلزم إعداد حساب OpenSubtitles أولاً حتى يتمكن التطبيق من البحث عن ترجمة أصلية ثم ترجمتها تلقائياً.",
-                                    "Set up your OpenSubtitles API key and account first so ANES can find an original subtitle and translate it automatically.",
-                                    "Configurez d'abord votre clé API et votre compte OpenSubtitles pour trouver puis traduire automatiquement les sous-titres."
-                                ))
-                                .setPositiveButton(tr("إعداد الحساب", "Set up account", "Configurer")) { _, _ ->
-                                    askOpenSubsCredentials { store.smartSub = true }
-                                }
-                                .setNegativeButton(tr("إلغاء", "Cancel", "Annuler"), null).show()
-                        } else {
-                            store.smartSub = !store.smartSub
-                        }
+                        store.smartSub = !store.smartSub
                     }
                     else -> searchOpenSubs(osLanguages[i].second)
                 }
@@ -532,26 +518,18 @@ class PlayerActivity : ComponentActivity() {
             .setNegativeButton(tr("إلغاء", "Cancel", "Annuler"), null).show()
     }
 
-    /** Search by the movie title with tags such as [FHD] or |FR| removed. Official API if an account exists, else the public endpoint. */
+    /** Search by the movie title with tags such as [FHD] or |FR| removed. Works without an account (public endpoint); the official API is used when a key is set. */
     private fun searchOpenSubs(lang: String) {
         val raw = queue.getOrNull(index)?.name.orEmpty()
         val title = raw.replace(Regex("\\[.*?]|\\|[^|]*\\||\\(\\d{4}\\)"), " ").replace(Regex("\\s+"), " ").trim()
-        if (store.osApiKey.isBlank()) {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("OpenSubtitles")
-                .setMessage(tr(
-                    "يلزم إدخال API Key وحساب OpenSubtitles للبحث والتنزيل. اضغط إعداد الحساب ثم أدخل بياناتك.",
-                    "An OpenSubtitles API key and account are required. Set up your account to search and download subtitles.",
-                    "Une clé API et un compte OpenSubtitles sont requis. Configurez votre compte pour rechercher et télécharger."
-                ))
-                .setPositiveButton(tr("إعداد الحساب", "Set up account", "Configurer")) { _, _ -> askOpenSubsCredentials {} }
-                .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
-            return
-        }
         flash(tr("جارٍ البحث...", "Searching...", "Recherche..."))
         lifecycleScope.launch {
             val searchOutcome = withContext(Dispatchers.IO) {
-                runCatching { OpenSubtitlesClient(buildHttpClient(store), store.osApiKey).search(title, lang) }
+                runCatching {
+                    val client = OpenSubtitlesClient(buildHttpClient(store), store.osApiKey)
+                    if (store.osApiKey.isBlank()) client.searchLegacy(title, lang)
+                    else client.search(title, lang).ifEmpty { client.searchLegacy(title, lang) }
+                }
             }
             val results = searchOutcome.getOrDefault(emptyList())
             if (results.isEmpty()) {
