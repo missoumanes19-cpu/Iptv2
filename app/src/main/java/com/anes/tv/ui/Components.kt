@@ -63,6 +63,10 @@ private fun uiCardShape(): Shape = when (LocalUiStyle.current) {
     "wall" -> RoundedCornerShape(18.dp)
     "guide" -> RoundedCornerShape(8.dp)
     "console" -> RoundedCornerShape(14.dp)
+    "carousel" -> RoundedCornerShape(20.dp)
+    "circles" -> RoundedCornerShape(50)
+    "sidebar" -> RoundedCornerShape(10.dp)
+    "glass" -> RoundedCornerShape(22.dp)
     else -> RoundedCornerShape(12.dp)
 }
 

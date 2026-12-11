@@ -173,8 +173,8 @@ private fun statusText(d: DownloadItem): String = when (d.status) {
 }
 
 private fun fmtSize(bytes: Long): String =
-    if (bytes >= 1L shl 30) "%.2f GB".format(bytes / (1L shl 30).toDouble())
-    else "%d MB".format(bytes shr 20)
+    if (bytes >= 1L shl 30) "%.2f GB".format(java.util.Locale.US, bytes / (1L shl 30).toDouble())
+    else "%d MB".format(java.util.Locale.US, bytes shr 20)
 
 /** Plays a finished download from its local file, without the network. */
 private fun playDownload(ctx: Context, d: DownloadItem) {

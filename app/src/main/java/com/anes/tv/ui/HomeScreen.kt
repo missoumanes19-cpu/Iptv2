@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.foundation.layout.heightIn
@@ -771,7 +773,7 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
 
 private fun hm(epochSec: Long): String {
     val c = java.util.Calendar.getInstance().apply { timeInMillis = epochSec * 1000 }
-    return "%02d:%02d".format(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
+    return "%02d:%02d".format(java.util.Locale.US, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
 }
 
 @Composable
@@ -785,7 +787,7 @@ private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Un
 
 // ============================ alternative home layouts ============================
 
-internal val AltMenuStyles = setOf("wall", "guide", "console")
+internal val AltMenuStyles = setOf("wall", "guide", "console", "carousel", "circles", "sidebar", "glass")
 
 @Composable
 private fun HomeAltMenu(tiles: List<Tile>, modifier: Modifier) {
@@ -802,7 +804,119 @@ private fun HomeAltMenu(tiles: List<Tile>, modifier: Modifier) {
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) { items(tiles) { t -> GuideTile(t) } }
+        "carousel" -> CarouselHome(tiles, modifier)
+        "circles" -> CirclesHome(tiles, modifier)
+        "sidebar" -> SidebarHome(tiles, modifier)
+        "glass" -> GlassHome(tiles, modifier)
         else -> ConsoleHome(tiles, modifier)
+    }
+}
+
+/** "carousel": one large card that changes by itself every few seconds, with dots showing the position. */
+@Composable
+private fun CarouselHome(tiles: List<Tile>, modifier: Modifier) {
+    val p = LocalPalette.current
+    var index by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tiles.size) {
+        while (true) {
+            kotlinx.coroutines.delay(5000)
+            index = (index + 1) % tiles.size
+        }
+    }
+    val current = tiles[index.coerceIn(0, tiles.lastIndex)]
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TvCard(onClick = current.onClick, Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(20.dp), background = PanelBg) {
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(p.homeGrad))) {
+                Icon(current.icon, null, Modifier.align(Alignment.TopEnd).padding(28.dp).size(84.dp), tint = Color.White.copy(alpha = .85f))
+                Text(
+                    current.label, Modifier.align(Alignment.BottomStart).padding(28.dp),
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 40.sp,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            tiles.indices.forEach { i ->
+                Box(
+                    Modifier.padding(horizontal = 4.dp).size(if (i == index) 12.dp else 8.dp)
+                        .clip(CircleShape).background(if (i == index) p.accent else Color(0x66FFFFFF)),
+                )
+            }
+        }
+    }
+}
+
+/** "circles": big round buttons with a label under each one, easy to reach with a remote. */
+@Composable
+private fun CirclesHome(tiles: List<Tile>, modifier: Modifier) {
+    val p = LocalPalette.current
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = responsiveDp(140.dp, 170.dp, 210.dp, 240.dp)),
+        modifier = modifier,
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        items(tiles) { t ->
+            val accent = if (t.hue >= 0) Color.hsl(t.hue.toFloat(), .6f, .5f) else p.accent
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TvCard(onClick = t.onClick, Modifier.size(responsiveDp(110.dp, 130.dp, 160.dp, 180.dp)), shape = CircleShape, background = accent) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(t.icon, null, Modifier.size(44.dp), tint = Color.White)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+/** "sidebar": a tall menu on the left that shows labels when it has focus, icons only otherwise. */
+@Composable
+private fun SidebarHome(tiles: List<Tile>, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val expandedWidth = responsiveDp(260.dp, 300.dp, 360.dp, 400.dp)
+    val width by animateDpAsState(if (focused) expandedWidth else 84.dp, label = "sidebarWidth")
+    Row(modifier) {
+        LazyColumn(
+            Modifier.width(width).fillMaxHeight().onFocusChanged { focused = it.hasFocus },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(8.dp),
+        ) {
+            items(tiles) { t ->
+                TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(60.dp), shape = RoundedCornerShape(10.dp), background = PanelBg) {
+                    Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(t.icon, null, Modifier.size(26.dp))
+                        if (focused) {
+                            Spacer(Modifier.width(14.dp))
+                            Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "glass": translucent cards with a soft border over the palette background. */
+@Composable
+private fun GlassHome(tiles: List<Tile>, modifier: Modifier) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = responsiveDp(170.dp, 210.dp, 260.dp, 300.dp)),
+        modifier = modifier,
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        items(tiles) { t ->
+            TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(responsiveDp(120.dp, 140.dp, 170.dp, 190.dp)),
+                shape = RoundedCornerShape(22.dp), background = Color(0x2EFFFFFF)) {
+                Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    Icon(t.icon, null, Modifier.size(30.dp), tint = Color.White)
+                    Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                }
+            }
+        }
     }
 }
 

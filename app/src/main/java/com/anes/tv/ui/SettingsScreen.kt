@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -234,7 +236,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     var live by remember { mutableStateOf(store.liveFormat) }
     var ua by remember { mutableStateOf(store.userAgent) }
     var diag by remember { mutableStateOf<String?>(null) }
-    var selectedSection by remember { mutableStateOf("language") }
+    var selectedSection by remember { mutableStateOf("hub") }
     val paletteId by vm.palette.collectAsStateWithLifecycle()
     var customAccent by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(1) ?: "8B5CF6") }
     var customBackground by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(2) ?: "10131A") }
@@ -301,6 +303,10 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                     "wall" to t("جدار الملصقات", "Poster wall"),
                     "guide" to t("دليل البرامج", "Program guide"),
                     "console" to t("لوحة التحكم", "Console"),
+                    "carousel" to t("عرض متحرك", "Carousel"),
+                    "circles" to t("أيقونات دائرية", "Round icons"),
+                    "sidebar" to t("قائمة جانبية", "Side menu"),
+                    "glass" to t("زجاجي", "Glass"),
                 ), uiStyle,
             ) { vm.setUiStyle(it) }
         }
@@ -457,6 +463,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 520.dp
             val entries = listOf(
+                Triple("hub", t("الرئيسية", "Overview"), Icons.Default.Home),
                 Triple("language", t("اللغة", "Language"), Icons.Default.Language),
                 Triple("colors", t("ألوان التطبيق", "App colors"), Icons.Default.Palette),
                 Triple("layout", t("شكل الواجهات", "Interface style"), Icons.Default.Tune),
@@ -467,7 +474,33 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 Triple("general", t("إعدادات عامة", "General"), Icons.Default.Settings),
                 Triple("about", t("حول التطبيق", "About"), Icons.Default.Info),
             )
+            // Overview: every category as a large card with its icon.
+            val hubCard: @Composable () -> Unit = {
+                val cats = entries.drop(1)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(t("الإعدادات", "Settings"), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    cats.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { (key, label, icon) ->
+                                TvCard(
+                                    onClick = { selectedSection = key },
+                                    modifier = Modifier.weight(1f).height(118.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    background = Color(0x14FFFFFF),
+                                ) {
+                                    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(icon, null, Modifier.size(34.dp), tint = Color(0xFF8DBBFF))
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(label, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             val selectedContent: @Composable () -> Unit = when (selectedSection) {
+                "hub" -> hubCard
                 "colors" -> colorsCard
                 "layout" -> styleCard
                 "default" -> defaultPlayerCard

@@ -47,7 +47,7 @@ fun DesignSettingsScreen(onBack: () -> Unit, fallbackPalette: String, fallbackSt
                 }
                 HorizontalDivider()
                 Text(if (ar) "طابع الواجهة" else "Layout personality", style = MaterialTheme.typography.titleMedium)
-                val styles = listOf("cinematic" to "سينمائي", "modern" to "حديث", "classic" to "كلاسيكي", "minimal" to "بسيط", "launcher" to "تلفزيوني", "wall" to "جدار الملصقات", "guide" to "دليل البرامج", "console" to "لوحة التحكم")
+                val styles = listOf("cinematic" to "سينمائي", "modern" to "حديث", "classic" to "كلاسيكي", "minimal" to "بسيط", "launcher" to "تلفزيوني", "wall" to "جدار الملصقات", "guide" to "دليل البرامج", "console" to "لوحة التحكم", "carousel" to "عرض متحرك", "circles" to "أيقونات دائرية", "sidebar" to "قائمة جانبية", "glass" to "زجاجي")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     styles.forEach { (key, label) -> FilterChip(selected = style == key, onClick = { style = key; ScreenDesigns.save(context, screen, palette, key) }, label = { Text(label) }) }
                 }

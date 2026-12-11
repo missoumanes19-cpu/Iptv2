@@ -197,6 +197,10 @@ class PlayerActivity : ComponentActivity() {
     private val current: Channel get() = queue[index]
     private val seekable: Boolean get() = durationMs > 0
 
+    // Live time-shift: the player plays at once while the last SHIFT_WINDOW_MS stay buffered, so live can be rewound.
+    private var shiftStartMs by mutableLongStateOf(0L)
+    private var shiftWindowMs by mutableLongStateOf(0L)
+
     // ------------------------------------------------------------------ lifecycle
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -231,6 +235,7 @@ class PlayerActivity : ComponentActivity() {
             .setBufferDurationsMs(minMs, maxOf(bufferMs * 2, minMs), maxOf(1500, preMs), maxOf(3000, preMs))
             .setTargetBufferBytes(cacheMb.coerceIn(8, 512) * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
+            .setBackBuffer(if (store.weakDevice) 0 else SHIFT_WINDOW_MS.toInt(), true)
             .build()
         resize = when (store.aspect) {
             "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -383,6 +388,8 @@ class PlayerActivity : ComponentActivity() {
         epg = emptyList()
         positionMs = 0
         durationMs = 0
+        shiftStartMs = 0
+        shiftWindowMs = 0
         val ch = current
         store.addHistory(ch)
         isFav = store.favorites().any { it.favKey == ch.favKey }
@@ -902,6 +909,12 @@ class PlayerActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 while (true) {
                     if (!scrubbing) positionMs = player.currentPosition
+                    if (durationMs == 0L) {
+                        val edge = maxOf(player.currentPosition, player.bufferedPosition)
+                        val start = maxOf(0L, edge - SHIFT_WINDOW_MS)
+                        shiftStartMs = start
+                        shiftWindowMs = if (store.weakDevice) 0L else edge - start
+                    }
                     if (durationMs > 0 && player.duration != C.TIME_UNSET) durationMs = player.duration
                     delay(500)
                 }
@@ -995,11 +1008,13 @@ class PlayerActivity : ComponentActivity() {
             nextTitle = nextItem?.title,
             nextStart = nextItem?.startSec,
             epgFrac = frac,
-            clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(nowMs)),
+            clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(nowMs)),
             playing = playing,
             live = live,
             posMs = positionMs,
             durMs = durationMs,
+            shiftPosMs = (positionMs - shiftStartMs).coerceAtLeast(0L),
+            shiftWindowMs = shiftWindowMs,
             favorite = isFav,
             aspectLabel = stringResource(
                 when (resize) {
@@ -1031,7 +1046,13 @@ class PlayerActivity : ComponentActivity() {
             onSpeed = { cycleSpeed() },
             onExit = { finish() },
             onTranslateArabic = { translateToArabic() },
-            onSeekTo = { f -> if (seekable) player.seekTo((f * durationMs).toLong()) },
+            onSeekTo = { f ->
+                if (seekable) player.seekTo((f * durationMs).toLong())
+                else if (shiftWindowMs > 5_000L) {
+                    val t = shiftStartMs + (f * shiftWindowMs).toLong()
+                    player.seekTo(t); positionMs = t; showControls()
+                }
+            },
             onLiveTranslate = { showOpenSubsMenu() },
             onSubtitleStyle = { showSubtitleStyleMenu() },
             onSettings = { showAdvancedMenu() },
@@ -1179,7 +1200,7 @@ class PlayerActivity : ComponentActivity() {
         }
 
     private fun clock(epochSec: Long): String =
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochSec * 1000))
+        SimpleDateFormat("HH:mm", Locale.US).format(Date(epochSec * 1000))
 }
 
 private fun fmtTime(ms: Long): String {
@@ -1187,5 +1208,8 @@ private fun fmtTime(ms: Long): String {
     val h = total / 3600
     val m = (total % 3600) / 60
     val s = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    return if (h > 0) "%d:%02d:%02d".format(Locale.US, h, m, s) else "%d:%02d".format(Locale.US, m, s)
 }
+
+/** How much of the live stream stays rewindable (ms). */
+private const val SHIFT_WINDOW_MS = 60_000L

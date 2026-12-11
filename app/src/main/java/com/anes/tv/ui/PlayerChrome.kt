@@ -65,6 +65,8 @@ class ChromeData(
     val live: Boolean,
     val posMs: Long,
     val durMs: Long,
+    val shiftPosMs: Long = 0L,
+    val shiftWindowMs: Long = 0L,
     val favorite: Boolean,
     val aspectLabel: String,
     val speedLabel: String?,
@@ -267,15 +269,17 @@ private fun TopBar(d: ChromeData, a: ChromeActions, modifier: Modifier) {
 private fun BottomBar(d: ChromeData, a: ChromeActions) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp).panel(d.controlStyle).padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ChromeText(fmt(d.posMs), 10)
-            val frac = if (d.live) 1f else (d.posMs.toFloat() / d.durMs).coerceIn(0f, 1f)
+            val shift = d.live && d.shiftWindowMs > 5_000L
+            if (shift) ChromeText("-" + fmt(d.shiftWindowMs - d.shiftPosMs), 10) else ChromeText(fmt(d.posMs), 10)
+            val frac = if (shift) (d.shiftPosMs.toFloat() / d.shiftWindowMs).coerceIn(0f, 1f)
+                else if (d.live) 1f else (d.posMs.toFloat() / d.durMs).coerceIn(0f, 1f)
             Box(
-                Modifier.weight(1f).height(22.dp)
-                    .pointerInput(d.live) {
-                        if (!d.live) detectTapGestures { o -> a.onSeekTo((o.x / size.width).coerceIn(0f, 1f)) }
+                Modifier.weight(1f).height(28.dp)
+                    .pointerInput(d.live, shift) {
+                        if (!d.live || shift) detectTapGestures { o -> a.onSeekTo((o.x / size.width).coerceIn(0f, 1f)) }
                     }
-                    .pointerInput(d.live) {
-                        if (!d.live) detectHorizontalDragGestures { change, _ ->
+                    .pointerInput(d.live, shift) {
+                        if (!d.live || shift) detectHorizontalDragGestures { change, _ ->
                             a.onSeekTo((change.position.x / size.width).coerceIn(0f, 1f))
                         }
                     },
@@ -284,8 +288,13 @@ private fun BottomBar(d: ChromeData, a: ChromeActions) {
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
                     Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Accent))
                 }
+                if (!d.live || shift) Row(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.weight(frac.coerceAtLeast(0.001f)))
+                    Box(Modifier.size(16.dp).clip(CircleShape).background(Color.White))
+                    Spacer(Modifier.weight((1f - frac).coerceAtLeast(0.001f)))
+                }
             }
-            if (d.live) LiveBadge() else ChromeText("-" + fmt(d.durMs - d.posMs), 10)
+            if (d.live) LiveBadge() else ChromeText(fmt(d.durMs), 10)
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -450,10 +459,10 @@ private fun fmt(ms: Long): String {
     val h = s / 3600
     val m = (s % 3600) / 60
     val sec = s % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+    return if (h > 0) "%d:%02d:%02d".format(Locale.US, h, m, sec) else "%02d:%02d".format(Locale.US, m, sec)
 }
 
-private fun hm(sec: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sec * 1000))
+private fun hm(sec: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(sec * 1000))
 
 /** Subtitle style presets: text size (sp), text color (RGB), background (ARGB). */
 val SUB_SIZES = listOf(24, 36, 48, 64)

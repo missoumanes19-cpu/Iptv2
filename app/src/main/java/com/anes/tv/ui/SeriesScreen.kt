@@ -290,12 +290,34 @@ private fun SeriesConsole(
         LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(eps) { i, ep ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { ChannelRow(ep, isEpFav(ep), { onPlay(eps, i) }, { toggleEp(ep) }) }
+                    Box(Modifier.weight(1f)) {
+                        CompactEpisode(ep, i, isEpFav(ep), { onPlay(eps, i) }, { toggleEp(ep) })
+                    }
                     IconButton(onClick = { onDownload(ep) }) {
                         Icon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
+        }
+    }
+}
+
+/** Compact episode row: small still on the left, name and number on the right. */
+@Composable
+private fun CompactEpisode(ep: Channel, index: Int, fav: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    TvCard(onClick, Modifier.fillMaxWidth().height(72.dp), shape = RoundedCornerShape(12.dp), onLongClick = onLongClick) {
+        Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RemoteImage(
+                ep.logo,
+                Modifier.size(width = 102.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF171D28)),
+                ContentScale.Crop, kindIcon(Kind.VOD),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(ep.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("الحلقة ${index + 1}", fontSize = 12.sp, color = Color(0xB3FFFFFF))
+            }
+            if (fav) Icon(Icons.Default.Star, null, Modifier.size(18.dp), tint = Gold)
         }
     }
 }
