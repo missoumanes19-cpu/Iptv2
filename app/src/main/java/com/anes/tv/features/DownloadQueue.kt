@@ -1,7 +1,16 @@
 package com.anes.tv.features
 
+import android.Manifest
+import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import com.anes.tv.data.DEFAULT_UA
 import com.anes.tv.data.Store
 import kotlinx.coroutines.*
@@ -27,6 +36,8 @@ data class DownloadItem(
     val error: String? = null,
     val subtitles: List<String> = emptyList(),
     val subNote: String? = null,
+    /** MediaStore uri when the file is written in Movies/ANES-TV (Android 10+). */
+    val uri: String? = null,
 ) {
     val progress: Float get() = if (total > 0) (received.toFloat() / total).coerceIn(0f, 1f) else 0f
 }
@@ -38,7 +49,10 @@ data class DownloadItem(
 object DownloadQueue {
     private lateinit var http: OkHttpClient
     private lateinit var store: Store
-    private lateinit var dir: File
+    private lateinit var appCtx: Context
+    private lateinit var privateDir: File
+    /** Subtitles stay in the app's own folder: Android does not let apps create non-media files in public folders. */
+    private lateinit var subDir: File
     private lateinit var indexFile: File
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _items = MutableStateFlow<List<DownloadItem>>(emptyList())
@@ -47,13 +61,17 @@ object DownloadQueue {
     private var currentId: String? = null
 
     fun init(context: Context, client: OkHttpClient, settings: Store) {
-        if (::dir.isInitialized) return
+        if (::privateDir.isInitialized) return
         http = client
         store = settings
         val app = context.applicationContext
-        dir = app.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: File(app.filesDir, "downloads")
-        dir.mkdirs()
-        indexFile = File(dir, "index.json")
+        appCtx = app
+        privateDir = File(app.filesDir, "downloads").apply { mkdirs() }
+        subDir = File(app.filesDir, "offline_subs").apply { mkdirs() }
+        indexFile = File(privateDir, "index.json")
+        // Older versions kept the list next to the files; keep showing those downloads.
+        val oldIndex = File(app.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: privateDir, "index.json")
+        if (!indexFile.exists() && oldIndex.exists()) runCatching { oldIndex.copyTo(indexFile) }
         // A download that was running when the app closed is shown as paused; the user resumes it.
         _items.value = load().map { if (it.status == "downloading" || it.status == "queued") it.copy(status = "paused") else it }
         save()
@@ -62,11 +80,15 @@ object DownloadQueue {
     /** Returns false if the same URL is already in the list. */
     fun enqueue(name: String, url: String): Boolean {
         require(url.startsWith("https://") || url.startsWith("http://")) { "رابط التنزيل غير صالح" }
+        require(!url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)) {
+            "تنزيل بث HLS غير مدعوم حالياً؛ يلزم رابط ملف فيديو مباشر"
+        }
         val id = Integer.toHexString(url.hashCode())
         if (_items.value.any { it.id == id }) return false
         val ext = url.substringBefore('?').substringAfterLast('.', "mkv").take(5).ifBlank { "mkv" }
         val safe = name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").trim().ifEmpty { "download" }
-        val item = DownloadItem(id = id, name = name.ifBlank { safe }, url = url, path = File(dir, "$id-$safe.$ext").path)
+        val target = createTarget("$id-$safe.$ext", ext)
+        val item = DownloadItem(id = id, name = name.ifBlank { safe }, url = url, path = target.first, uri = target.second)
         update { it + item }
         pump()
         return true
@@ -87,7 +109,13 @@ object DownloadQueue {
         val item = _items.value.firstOrNull { it.id == id } ?: return
         update { list -> list.filterNot { it.id == id } }
         File(item.path).delete()
+        item.uri?.let { runCatching { appCtx.contentResolver.delete(Uri.parse(it), null, null) } }
+        val base = File(item.path).nameWithoutExtension
+        subDir.listFiles { f -> f.name.startsWith(base) }?.forEach { it.delete() }
     }
+
+    /** Subtitle that belongs to a downloaded video (same name, .srt) in the app's folder. */
+    fun sidecarFile(videoPath: String): File = File(subDir, File(videoPath).nameWithoutExtension + ".srt")
 
     private fun pump() {
         if (current?.isActive == true) return
@@ -119,11 +147,11 @@ object DownloadQueue {
             val body = r.body ?: run { fail(id, "empty response"); return }
             val resumed = r.code == 206 && have > 0
             var got = if (resumed) have else 0L
-            if (!resumed && file.exists()) file.delete()
+            if (!resumed && file.exists() && item.uri == null) file.delete()
             val total = body.contentLength().let { if (it > 0) it + got else -1L }
             update { list -> list.map { if (it.id == id) it.copy(status = "downloading", received = got, total = total, error = null) else it } }
             body.byteStream().use { input ->
-                FileOutputStream(file, resumed).use { out ->
+                openTarget(item, file, resumed, have).use { out ->
                     val buf = ByteArray(64 * 1024)
                     var last = System.currentTimeMillis()
                     while (true) {
@@ -139,6 +167,7 @@ object DownloadQueue {
                     }
                 }
             }
+            finishTarget(item)
             update { list ->
                 list.map { if (it.id == id) it.copy(status = "done", received = got, total = if (total > 0) total else got) else it }
             }
@@ -163,7 +192,7 @@ object DownloadQueue {
                 }
                 val link = best.link
                 val srt = if (link != null) client.downloadLegacy(link) else client.download(best.fileId, user, pass)
-                val out = File(dir, "${File(item.path).nameWithoutExtension}_$language.srt").apply { writeText(srt) }
+                val out = File(subDir, "${File(item.path).nameWithoutExtension}_$language.srt").apply { writeText(srt) }
                 update { list ->
                     list.map { if (it.id == id) it.copy(subtitles = (it.subtitles + out.path).distinct(), subNote = null) else it }
                 }
@@ -193,7 +222,7 @@ object DownloadQueue {
         val srt = list.asSequence().take(8).mapNotNull { r ->
             runCatching { r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass) }.getOrNull()
         }.firstOrNull { OpenSubtitlesClient.isUsable(it) } ?: return
-        File(item.path.substringBeforeLast('.') + ".srt").writeText(srt)
+        sidecarFile(item.path).writeText(srt)
     }
 
     private fun fail(id: String, msg: String?) {
@@ -206,6 +235,57 @@ object DownloadQueue {
         save()
     }
 
+    private fun publicFolder(): File = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "ANES-TV")
+
+    private fun mimeFor(ext: String): String = when (ext.lowercase()) {
+        "mkv" -> "video/x-matroska"
+        "webm" -> "video/webm"
+        "avi" -> "video/x-msvideo"
+        "ts" -> "video/mp2t"
+        "mov" -> "video/quicktime"
+        else -> "video/mp4"
+    }
+
+    /** Where a new download is written: Movies/ANES-TV when allowed, otherwise the app's own folder. */
+    private fun createTarget(fileName: String, ext: String): Pair<String, String?> {
+        val app = appCtx
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
+                put(MediaStore.Video.Media.MIME_TYPE, mimeFor(ext))
+                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/ANES-TV")
+                put(MediaStore.Video.Media.IS_PENDING, 1) // hidden from other apps until complete
+            }
+            val uri = runCatching { app.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull()
+            if (uri != null) return File(publicFolder(), fileName).path to uri.toString()
+        } else if (ContextCompat.checkSelfPermission(app, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+            publicFolder().mkdirs()
+            return File(publicFolder(), fileName).path to null
+        }
+        return File(privateDir, fileName).path to null
+    }
+
+    /** Opens the download file for writing; resumes at [have] bytes when [resumed]. */
+    private fun openTarget(item: DownloadItem, file: File, resumed: Boolean, have: Long): FileOutputStream {
+        val uri = item.uri ?: return FileOutputStream(file, resumed)
+        val pfd = appCtx.contentResolver.openFileDescriptor(Uri.parse(uri), "rw") ?: error("تعذر فتح ملف التنزيل")
+        val out = ParcelFileDescriptor.AutoCloseOutputStream(pfd)
+        if (resumed) out.channel.position(have) else out.channel.truncate(0)
+        return out
+    }
+
+    /** Makes a finished download visible to file managers and the gallery. */
+    private fun finishTarget(item: DownloadItem) {
+        val uri = item.uri
+        if (uri != null) {
+            runCatching {
+                appCtx.contentResolver.update(Uri.parse(uri), ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            }
+        } else if (item.path.startsWith(publicFolder().path)) {
+            MediaScannerConnection.scanFile(appCtx, arrayOf(item.path), null, null)
+        }
+    }
+
     private fun save() {
         val arr = JSONArray()
         _items.value.forEach {
@@ -214,6 +294,7 @@ object DownloadQueue {
                     .put("received", it.received).put("total", it.total).put("status", it.status)
                     .put("error", it.error ?: JSONObject.NULL)
                     .put("subtitles", JSONArray(it.subtitles)).put("subNote", it.subNote ?: JSONObject.NULL)
+                    .put("uri", it.uri ?: JSONObject.NULL)
             )
         }
         runCatching { indexFile.writeText(arr.toString()) }
@@ -230,6 +311,7 @@ object DownloadQueue {
                 error = if (o.isNull("error")) null else o.optString("error"),
                 subtitles = o.optJSONArray("subtitles")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
                 subNote = if (o.isNull("subNote")) null else o.optString("subNote"),
+                uri = if (o.isNull("uri")) null else o.optString("uri"),
             )
         }
     }.getOrElse { emptyList() }

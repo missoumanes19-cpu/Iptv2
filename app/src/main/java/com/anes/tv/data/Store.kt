@@ -28,7 +28,7 @@ class Store(context: Context) {
         get() = sp.getInt("buffer_s", 30)
         set(v) { sp.edit().putInt("buffer_s", v).apply() }
 
-    /** Playback engine: MEDIA3 (default) or LIBVLC. */
+    /** Playback engine: MEDIA3 (default), MX (external MX Player) or ASK (choose an external app). */
     var playerEngine: String
         get() = sp.getString("player_engine", "MEDIA3") ?: "MEDIA3"
         set(v) { sp.edit().putString("player_engine", if (v in setOf("MX", "ASK")) v else "MEDIA3").apply() }
@@ -131,7 +131,7 @@ class Store(context: Context) {
         set(v) { sp.edit().putBoolean("translate_consent", v).apply() }
 
     var paletteId: String
-        get() = sp.getString("palette", "purple") ?: "purple"
+        get() = sp.getString("palette", "red") ?: "red"
         set(v) { sp.edit().putString("palette", v).apply() }
 
     /** Global UI layout preset: cinematic | modern | classic | minimal. */

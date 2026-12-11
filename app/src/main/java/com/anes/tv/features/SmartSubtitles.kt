@@ -46,7 +46,7 @@ object SmartSubtitles {
             val blocks = parseBlocks(source)
             if (blocks.isEmpty()) return null
 
-            val translator = SubtitleTranslator()
+            val translator = SubtitleTranslator(store.translateEmail)
             val deadline = System.currentTimeMillis() + TIMEOUT_MS
             val done = HashMap<String, String>()
             var failed = 0
@@ -73,9 +73,11 @@ object SmartSubtitles {
     }
 
     private fun findEnglish(http: OkHttpClient, store: Store, title: String): String? {
+        // Smart Preload needs the OpenSubtitles API key; without it, it fails quietly.
+        // The legacy endpoint is used only as a fallback when the API finds nothing, as elsewhere in the app.
+        if (store.osApiKey.isBlank()) return null
         val client = OpenSubtitlesClient(http, store.osApiKey)
-        val hasAccount = store.osApiKey.isNotBlank() && store.osUser.isNotBlank()
-        val list = (if (hasAccount) runCatching { client.search(title, "en") }.getOrDefault(emptyList()) else emptyList())
+        val list = runCatching { client.search(title, "en") }.getOrDefault(emptyList())
             .ifEmpty { runCatching { client.searchLegacy(title, "en") }.getOrDefault(emptyList()) }
         val raw = list.asSequence().take(8).mapNotNull { r ->
             runCatching { r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass) }.getOrNull()

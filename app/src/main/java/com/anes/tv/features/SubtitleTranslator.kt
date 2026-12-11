@@ -25,9 +25,18 @@ class SubtitleTranslator(private val email: String = "") {
             val result = obj.optJSONObject("responseData")?.optString("translatedText").orEmpty()
             check(status == 200 && !result.startsWith("MYMEMORY WARNING")) { "فشل طلب الترجمة ($status)" }
             check(result.isNotBlank()) { "لم تُرجع خدمة الترجمة نتيجة" }
-            return result
+            return unescapeHtml(result)
         }
     }
+
+    private fun unescapeHtml(s: String): String =
+        s.replace(Regex("&#(x?[0-9a-fA-F]+);")) { m ->
+            val v = m.groupValues[1]
+            val cp = if (v.startsWith("x", true)) v.substring(1).toIntOrNull(16) else v.toIntOrNull()
+            if (cp == null || cp !in 0..0x10FFFF) m.value else String(Character.toChars(cp))
+        }
+            .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
+            .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
     fun translateSrtBlocks(srt: String, source: String, target: String): String {
         val blocks = srt.replace("\r\n", "\n").trim().split(Regex("\\n\\s*\\n"))

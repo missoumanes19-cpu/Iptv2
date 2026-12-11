@@ -81,7 +81,7 @@ private fun customPalette(id: String): AppPalette? {
     } catch (_: Exception) { null }
 }
 
-fun paletteById(id: String): AppPalette = customPalette(id) ?: allPalettes.firstOrNull { it.id == id } ?: allPalettes.first()
+fun paletteById(id: String): AppPalette = customPalette(id) ?: allPalettes.firstOrNull { it.id == id } ?: allPalettes.first { it.id == "red" }
 fun customPaletteId(accentHex: String, backgroundHex: String): String = "custom_${accentHex.filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.uppercase()}_${backgroundHex.filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.uppercase()}"
 
 val LocalPalette = staticCompositionLocalOf { allPalettes.first() }

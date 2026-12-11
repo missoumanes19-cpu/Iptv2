@@ -53,7 +53,10 @@ fun LanguageScreen(onPick: (String) -> Unit) {
                     shape = RoundedCornerShape(16.dp),
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LanguageFlag(tag, Modifier.width(58.dp).height(38.dp))
+                            Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }

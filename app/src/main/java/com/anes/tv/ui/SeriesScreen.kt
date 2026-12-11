@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -40,12 +42,15 @@ import com.anes.tv.MainViewModel
 import com.anes.tv.R
 import com.anes.tv.data.Channel
 import com.anes.tv.data.Kind
+import com.anes.tv.features.DownloadQueue
+import android.widget.Toast
 
 @Composable
 fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, Int) -> Unit) {
     val state by vm.seriesState.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val s = state ?: return
+    val context = LocalContext.current
     val isFav = favorites.any { it.favKey == s.series.favKey }
 
     Column(Modifier.fillMaxSize()) {
@@ -87,7 +92,22 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     itemsIndexed(eps) { i, ep ->
-                        ChannelRow(ep, favorites.any { it.favKey == ep.favKey }, { onPlay(eps, i) }, { vm.toggleFavorite(ep) })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                                ChannelRow(ep, favorites.any { it.favKey == ep.favKey }, { onPlay(eps, i) }, { vm.toggleFavorite(ep) })
+                            }
+                            androidx.compose.material3.IconButton(onClick = {
+                                val result = runCatching { DownloadQueue.enqueue(ep.name, ep.url) }
+                                val msg = when {
+                                    result.isFailure -> result.exceptionOrNull()?.message ?: "تعذر بدء التنزيل"
+                                    result.getOrNull() == true -> "أُضيفت الحلقة إلى التنزيلات"
+                                    else -> "الحلقة موجودة في التنزيلات"
+                                }
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }) {
+                                Icon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
                 }
             }

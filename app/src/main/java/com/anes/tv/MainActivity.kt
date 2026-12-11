@@ -1,6 +1,11 @@
 package com.anes.tv
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -26,10 +31,13 @@ class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels()
 
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val settings = Store(this)
         com.anes.tv.features.DownloadQueue.init(applicationContext, com.anes.tv.data.buildHttpClient(settings), settings)
+        requestNeededPermissions()
         setContent {
             val palette by vm.palette.collectAsStateWithLifecycle()
             val uiStyle by vm.uiStyle.collectAsStateWithLifecycle()
@@ -57,6 +65,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Notifications (radio controls, Android 13+) and storage (downloads to Movies, Android 6-9). Denial only changes where files go. */
+    private fun requestNeededPermissions() {
+        val wanted = buildList {
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT < 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (wanted.isNotEmpty()) permissionLauncher.launch(wanted.toTypedArray())
     }
 
     override fun onResume() {

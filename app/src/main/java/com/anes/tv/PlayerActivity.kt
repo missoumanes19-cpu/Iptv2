@@ -89,6 +89,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -160,6 +161,14 @@ class PlayerActivity : ComponentActivity() {
     private var speed by mutableFloatStateOf(1f)
     private var epg by mutableStateOf<List<EpgItem>>(emptyList())
     private var tracks by mutableStateOf(Tracks.EMPTY)
+    /** Subtitle files attached by the app; each has its own id so its track can be found after a reload. */
+    private val extSubs = ArrayList<MediaItem.SubtitleConfiguration>()
+    private var extCounter = 0
+    private var pendingExtId: String? = null
+    private var pendingExtExplicit = false
+    /** The subtitle the user was watching before a reload, and whether subtitles were turned off. */
+    private var keepTextKey: String? = null
+    private var keepTextDisabled = false
     private var tracksDialog by mutableStateOf<Int?>(null)
     private var isFav by mutableStateOf(false)
     private var subUrlDialog by mutableStateOf<Boolean?>(null) // value = translate?
@@ -313,7 +322,10 @@ class PlayerActivity : ComponentActivity() {
             }
         }
 
-        override fun onTracksChanged(t: Tracks) { tracks = t }
+        override fun onTracksChanged(t: Tracks) {
+            tracks = t
+            if (pendingExtId != null) applySubtitleChoice(t)
+        }
 
     }
 
@@ -349,7 +361,7 @@ class PlayerActivity : ComponentActivity() {
             val path = withContext(Dispatchers.IO) {
                 SmartSubtitles.prepare(this@PlayerActivity, buildHttpClient(store), store, ch.name, target) { !isActive }
             }
-            if (path != null && current.url == ch.url) loadSubtitle(null, Uri.fromFile(File(path)), false)
+            if (path != null && current.url == ch.url) loadSubtitle(null, Uri.fromFile(File(path)), false, explicit = false)
         }
     }
 
@@ -357,13 +369,14 @@ class PlayerActivity : ComponentActivity() {
     private fun attachSidecarSubtitle(url: String) {
         if (!url.startsWith("file:")) return
         val path = Uri.parse(url).path ?: return
-        val sub = File(path.substringBeforeLast('.') + ".srt")
+        val sub = com.anes.tv.features.DownloadQueue.sidecarFile(path)
         if (sub.exists()) loadSubtitle(null, Uri.fromFile(sub), false)
     }
 
     private fun play(i: Int) {
         retryJob?.cancel()
         savePosition()
+        if (i != index) { extSubs.clear(); pendingExtId = null }
         index = i.coerceIn(0, queue.lastIndex)
         retries = 0
         error = null
@@ -459,7 +472,7 @@ class PlayerActivity : ComponentActivity() {
     )
 
     private fun showOpenSubsMenu() {
-        val accountLabel = tr("⚙ حساب OpenSubtitles (اختياري)", "⚙ OpenSubtitles account (optional)", "⚙ Compte OpenSubtitles (facultatif)")
+        val accountLabel = tr("⚙ حساب OpenSubtitles", "⚙ OpenSubtitles account", "⚙ Compte OpenSubtitles")
         val smartLabel = if (store.smartSub) tr("✔ الترجمة التلقائية المُسبقة", "✔ Smart preload", "✔ Préchargement intelligent")
             else tr("○ الترجمة التلقائية المُسبقة", "○ Smart preload", "○ Préchargement intelligent")
         val labels = osLanguages.map { it.first } + accountLabel + smartLabel
@@ -468,7 +481,23 @@ class PlayerActivity : ComponentActivity() {
             .setItems(labels.toTypedArray()) { _, i ->
                 when (i) {
                     osLanguages.size -> askOpenSubsCredentials {}
-                    osLanguages.size + 1 -> store.smartSub = !store.smartSub
+                    osLanguages.size + 1 -> {
+                        if (!store.smartSub && (store.osApiKey.isBlank() || store.osUser.isBlank() || store.osPass.isBlank())) {
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle("ANES Smart Preload")
+                                .setMessage(tr(
+                                    "يلزم إعداد حساب OpenSubtitles أولاً حتى يتمكن التطبيق من البحث عن ترجمة أصلية ثم ترجمتها تلقائياً.",
+                                    "Set up your OpenSubtitles API key and account first so ANES can find an original subtitle and translate it automatically.",
+                                    "Configurez d'abord votre clé API et votre compte OpenSubtitles pour trouver puis traduire automatiquement les sous-titres."
+                                ))
+                                .setPositiveButton(tr("إعداد الحساب", "Set up account", "Configurer")) { _, _ ->
+                                    askOpenSubsCredentials { store.smartSub = true }
+                                }
+                                .setNegativeButton(tr("إلغاء", "Cancel", "Annuler"), null).show()
+                        } else {
+                            store.smartSub = !store.smartSub
+                        }
+                    }
                     else -> searchOpenSubs(osLanguages[i].second)
                 }
             }
@@ -507,16 +536,27 @@ class PlayerActivity : ComponentActivity() {
     private fun searchOpenSubs(lang: String) {
         val raw = queue.getOrNull(index)?.name.orEmpty()
         val title = raw.replace(Regex("\\[.*?]|\\|[^|]*\\||\\(\\d{4}\\)"), " ").replace(Regex("\\s+"), " ").trim()
+        if (store.osApiKey.isBlank()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("OpenSubtitles")
+                .setMessage(tr(
+                    "يلزم إدخال API Key وحساب OpenSubtitles للبحث والتنزيل. اضغط إعداد الحساب ثم أدخل بياناتك.",
+                    "An OpenSubtitles API key and account are required. Set up your account to search and download subtitles.",
+                    "Une clé API et un compte OpenSubtitles sont requis. Configurez votre compte pour rechercher et télécharger."
+                ))
+                .setPositiveButton(tr("إعداد الحساب", "Set up account", "Configurer")) { _, _ -> askOpenSubsCredentials {} }
+                .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
+            return
+        }
         flash(tr("جارٍ البحث...", "Searching...", "Recherche..."))
         lifecycleScope.launch {
-            val hasAccount = store.osApiKey.isNotBlank() && store.osUser.isNotBlank()
-            val results = withContext(Dispatchers.IO) {
-                val client = OpenSubtitlesClient(buildHttpClient(store), store.osApiKey)
-                val official = if (hasAccount) runCatching { client.search(title, lang) }.getOrDefault(emptyList()) else emptyList()
-                official.ifEmpty { runCatching { client.searchLegacy(title, lang) }.getOrDefault(emptyList()) }
+            val searchOutcome = withContext(Dispatchers.IO) {
+                runCatching { OpenSubtitlesClient(buildHttpClient(store), store.osApiKey).search(title, lang) }
             }
+            val results = searchOutcome.getOrDefault(emptyList())
             if (results.isEmpty()) {
-                flash(tr("لا توجد ترجمات لهذه اللغة", "No subtitles for this language", "Aucun sous-titre pour cette langue"))
+                val detail = searchOutcome.exceptionOrNull()?.message
+                flash(detail ?: tr("لم يعثر OpenSubtitles على ترجمة لهذه اللغة", "OpenSubtitles found no subtitles for this language", "Aucun sous-titre trouvé pour cette langue"))
                 return@launch
             }
             val top = results.take(15)
@@ -722,14 +762,14 @@ class PlayerActivity : ComponentActivity() {
             .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
     }
 
-    private fun loadSubtitle(url: String?, uri: Uri?, translate: Boolean) {
+    private fun loadSubtitle(url: String?, uri: Uri?, translate: Boolean, explicit: Boolean = true) {
         lifecycleScope.launch {
             try {
                 val target = if (translate) store.translateLang else null
                 val r = SubtitleHelper.prepare(this@PlayerActivity, url, uri, target, store.language == "ar") { msg ->
                     runOnUiThread { subStatus = msg }
                 }
-                addSubtitle(r.file)
+                addSubtitle(r.file, explicit)
                 subStatus = r.note ?: tr("تمت إضافة الترجمة", "Subtitle added")
             } catch (e: CancellationException) {
                 throw e
@@ -741,21 +781,64 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun addSubtitle(file: File) {
+    private fun addSubtitle(file: File, explicit: Boolean = true) {
         val cur = player.currentMediaItem ?: return
         val mime = if (file.extension.equals("ass", true)) MimeTypes.TEXT_SSA else MimeTypes.APPLICATION_SUBRIP
+        val id = "anes_ext_${++extCounter}"
         val sub = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file))
+            .setId(id)
             .setMimeType(mime)
             .setLabel(tr("ترجمة خارجية", "External"))
             .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
             .build()
+        extSubs.add(sub)
+        while (extSubs.size > 4) extSubs.removeAt(0)
+        // Remember what the user is watching: the reload must not silently switch it.
+        val selected = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+        keepTextKey = selected?.let { g ->
+            (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { trackKey(g.getTrackFormat(it)) }
+        }
+        keepTextDisabled = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+        pendingExtId = id
+        pendingExtExplicit = explicit
         val pos = if (durationMs > 0) player.currentPosition else C.TIME_UNSET
         val resume = player.playWhenReady
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
-        player.setMediaItem(cur.buildUpon().setSubtitleConfigurations(listOf(sub)).build(), pos)
+        player.setMediaItem(cur.buildUpon().setSubtitleConfigurations(extSubs.toList()).build(), pos)
         player.prepare()
         player.playWhenReady = resume
+    }
+
+    private fun trackKey(f: Format): String = f.id ?: "${f.language}|${f.label}|${f.sampleMimeType}"
+
+    /**
+     * After the reload: a subtitle the user asked for is selected; a background one (smart preload)
+     * never replaces what the user already chose, and only appears when no subtitle was chosen.
+     */
+    private fun applySubtitleChoice(t: Tracks) {
+        val newId = pendingExtId ?: return
+        val added = t.groups.firstOrNull { g ->
+            g.type == C.TRACK_TYPE_TEXT && g.length > 0 && g.mediaTrackGroup.getFormat(0).id == newId
+        } ?: return
+        pendingExtId = null
+        val others = t.groups.filter { it.type == C.TRACK_TYPE_TEXT && it !== added }
+        val key = keepTextKey
+        val pick: Pair<Tracks.Group, Int>? = when {
+            pendingExtExplicit -> added to 0
+            key != null -> others.firstNotNullOfOrNull { g ->
+                (0 until g.length).firstOrNull { trackKey(g.getTrackFormat(it)) == key }?.let { g to it }
+            }
+            !keepTextDisabled && others.all { it.length == 0 } -> added to 0
+            else -> null
+        }
+        val ok = pick != null && pick.first.isTrackSupported(pick.second)
+        val params = player.trackSelectionParameters.buildUpon()
+            .setSelectUndeterminedTextLanguage(true)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !ok)
+        if (ok && pick != null) {
+            params.setOverrideForType(TrackSelectionOverride(pick.first.mediaTrackGroup, pick.second))
+        }
+        player.trackSelectionParameters = params.build()
     }
 
     // ------------------------------------------------------------------ notices, volume, brightness

@@ -250,7 +250,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     // ---------------------------------------------------------------- cards
     val languageCard: @Composable () -> Unit = {
         SettingCard(t("اللغة", "Language"), Icons.Default.Language) {
-            Chips(listOf("ar" to "العربية", "en" to "English", "fr" to "Français"), lang) {
+            LanguageChips(listOf("ar" to "العربية", "en" to "English", "fr" to "Français"), lang) {
                 if (it != lang) {
                     lang = it
                     store.language = it
@@ -366,7 +366,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     val translateCard: @Composable () -> Unit = {
         SettingCard(t("ترجمة التنزيلات التلقائية", "Automatic subtitle translation"), Icons.Default.Translate) {
             Label(t("لغة الترجمة", "Translation language"))
-            Chips(
+            LanguageChips(
                 listOf(
                     "ar" to "العربية", "en" to "English", "fr" to "Français", "de" to "Deutsch", "tr" to "Türkçe",
                     "es" to "Español", "pt" to "Português", "fa" to "فارسی", "ru" to "Русский", "it" to "Italiano",

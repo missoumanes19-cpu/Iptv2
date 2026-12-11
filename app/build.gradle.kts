@@ -15,7 +15,7 @@ android {
         versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 2
         versionName = (project.findProperty("appVersionName") as String?) ?: "2.0.0"
 
-        // LibVLC ships native libraries for every CPU; TVs and boxes use these two.
+        // Keep native ABIs limited to the ones used by TVs and boxes.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -57,7 +57,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.videolan.android:libvlc-all:3.6.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
     val media3 = "1.5.0"

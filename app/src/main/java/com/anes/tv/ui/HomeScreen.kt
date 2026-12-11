@@ -86,6 +86,8 @@ import com.anes.tv.R
 import com.anes.tv.data.Channel
 import com.anes.tv.data.Kind
 import com.anes.tv.data.ProfileType
+import com.anes.tv.features.DownloadQueue
+import android.widget.Toast
 import kotlinx.coroutines.delay
 
 /**
@@ -431,6 +433,7 @@ private fun Panes(
     onOpenSeries: (Channel) -> Unit,
     onPlay: (List<Channel>, Int) -> Unit,
 ) {
+    val context = LocalContext.current
     val lblRecent = stringResource(R.string.cat_recent)
     val lblAll = stringResource(R.string.all_categories)
     val lblFav = stringResource(R.string.tab_favorites)
@@ -461,6 +464,20 @@ private fun Panes(
     }
     var selKey by remember(section, category) { mutableStateOf<String?>(null) }
     val cur = shown.firstOrNull { it.favKey == selKey } ?: shown.firstOrNull()
+
+    fun enqueueDownload(ch: Channel) {
+        if (ch.kind == Kind.LIVE) {
+            Toast.makeText(context, "التنزيل متاح للأفلام والحلقات فقط", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val result = runCatching { DownloadQueue.enqueue(ch.name, ch.url) }
+        val message = when {
+            result.isFailure -> result.exceptionOrNull()?.message ?: "تعذر بدء التنزيل"
+            result.getOrNull() == true -> "أُضيف إلى قائمة التنزيلات"
+            else -> "هذا العنصر موجود في قائمة التنزيلات"
+        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
 
     fun play(ch: Channel, index: Int) {
         when (ch.kind) {
@@ -538,6 +555,13 @@ private fun Panes(
                                 if (ch.favKey in favKeys) {
                                     Icon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp), tint = Gold)
                                 }
+                                if (ch.kind != Kind.LIVE) {
+                                    Box(
+                                        Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                                            .clip(CircleShape).background(Color(0xCC111111))
+                                            .clickable { enqueueDownload(ch) }.padding(8.dp),
+                                    ) { Icon(Icons.Default.Download, "تنزيل", Modifier.size(18.dp), tint = Color.White) }
+                                }
                             }
                             Text(ch.name, Modifier.fillMaxWidth(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
@@ -568,6 +592,7 @@ private fun Panes(
 
 @Composable
 private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> Unit, modifier: Modifier) {
+    val context = LocalContext.current
     val epgState by vm.epg.collectAsStateWithLifecycle()
     LaunchedEffect(ch.favKey) {
         delay(300) // don't hit the server while the user is still scrolling with the remote
@@ -613,6 +638,13 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
                     stringResource(if (fav) R.string.fav_remove else R.string.fav_add),
                     filled = false,
                 ) { vm.toggleFavorite(ch) }
+                if (ch.kind != Kind.LIVE) {
+                    ActionButton(Icons.Default.Download, "تنزيل", filled = false) {
+                        val added = runCatching { DownloadQueue.enqueue(ch.name, ch.url) }
+                        val msg = if (added.getOrDefault(false)) "أُضيف إلى قائمة التنزيلات" else added.exceptionOrNull()?.message ?: "العنصر موجود في التنزيلات"
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }

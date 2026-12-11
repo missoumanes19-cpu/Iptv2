@@ -2,6 +2,8 @@ package com.anes.tv.features
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,22 +133,41 @@ class RadioGarden(private val http: OkHttpClient, private val prefs: SharedPrefe
     }
 }
 
-/** Single radio player shared by the screen and the mini bar. */
+/** Single radio player shared by the screen and the mini bar. It keeps playing in the background through [RadioPlaybackService]. */
 object RadioPlayer {
     private var exo: ExoPlayer? = null
+    private var appCtx: Context? = null
     private val _now = MutableStateFlow<RadioStationItem?>(null)
     val now: StateFlow<RadioStationItem?> = _now.asStateFlow()
 
     fun play(context: Context, item: RadioStationItem) {
-        val player = exo ?: ExoPlayer.Builder(context.applicationContext).build().also { exo = it }
+        val app = context.applicationContext
+        appCtx = app
+        val player = exo ?: ExoPlayer.Builder(app)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                true, // pause for calls and other apps, resume afterwards
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK) // keep the CPU and Wi-Fi awake while streaming
+            .build()
+            .also { exo = it }
         player.setMediaItem(MediaItem.fromUri(RadioGarden.streamUrl(item.id)))
         player.prepare()
         player.playWhenReady = true
         _now.value = item
+        RadioPlaybackService.start(app, item.title)
     }
 
-    fun stop() {
+    /** Stops the audio only (used by the service's Stop button). */
+    fun stopPlayback() {
         exo?.stop()
         _now.value = null
+    }
+
+    /** Stops the audio and removes the background notification. */
+    fun stop() {
+        stopPlayback()
+        appCtx?.let { RadioPlaybackService.stop(it) }
     }
 }
