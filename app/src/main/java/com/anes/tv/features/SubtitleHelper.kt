@@ -14,7 +14,7 @@ object SubtitleHelper {
     private class Block(val head: String, val body: String)
 
     private const val MAX_BYTES = 8 * 1024 * 1024
-    private const val BATCH_BYTES = 900 // fast engine takes ~4000 chars; MyMemory fallback is split smaller
+    private const val BATCH_BYTES = 900 // size of one Google Translate request
 
     suspend fun prepare(
         ctx: Context,
@@ -69,48 +69,26 @@ object SubtitleHelper {
 
         val blocks = parse(text)
         require(blocks.isNotEmpty()) { t("ملف الترجمة فارغ أو غير صالح", "Subtitle file is empty or invalid") }
-        val translator = SubtitleTranslator(com.anes.tv.data.Store(ctx).translateEmail)
-        val out = Array(blocks.size) { blocks[it].body }
-        var done = 0
-        var failures = 0
-        var i = 0
-        while (i < blocks.size) {
-            val idx = ArrayList<Int>()
-            var size = 0
-            while (i < blocks.size) {
-                val b = blocks[i].body
-                if (b.isBlank()) { i++; continue }
-                val n = b.toByteArray().size + 5
-                if (idx.isNotEmpty() && size + n > BATCH_BYTES) break
-                idx.add(i); size += n; i++
-            }
-            if (idx.isEmpty()) break
-            try {
-                val res = translateBatch(translator, idx.map { blocks[it].body }, translateTo)
-                idx.forEachIndexed { k, bi -> out[bi] = res[k] }
-                done += idx.size
-                failures = 0
-            } catch (e: Exception) {
-                failures++
-                if (failures >= 3) break // most likely the free daily quota is used up
-            }
-            onStatus(t("جارٍ الترجمة… ", "Translating… ") + (i * 100 / blocks.size) + "%")
+        val translator = SubtitleTranslator.forTarget(ctx, translateTo)
+        val res = translator.translateAll(
+            blocks.map { it.body },
+            onProgress = { p -> onStatus(t("جارٍ الترجمة… ", "Translating… ") + (p * 100).toInt() + "%") },
+        )
+        if (res.unique > 0 && res.failed >= res.unique) {
+            throw IllegalStateException(t("فشلت ترجمة غوغل. تحقق من الإنترنت ثم حاول بعد قليل.", "Google translation failed. Check your connection and try again shortly."))
         }
-        if (done == 0) {
-            throw IllegalStateException(
-                t("فشلت الترجمة. ربما استُنفدت الحصة المجانية اليومية. أضف بريدك في الإعدادات لحصة أكبر.", "Translation failed. The free daily quota may be used up. Add your e-mail in Settings for a larger quota.")
-            )
-        }
-        val f = File(dir, "translated.srt")
-        val content = blocks.indices.joinToString("\n\n") { blocks[it].head + "\n" + out[it] } + "\n"
+        val content = blocks.joinToString("\n\n") { b ->
+            val c = SubtitleTranslator.clean(b.body)
+            b.head + "\n" + (if (c.isEmpty()) b.body else res.map[c] ?: c)
+        } + "\n"
         // Safety: never hand the player an empty or broken track (that is what made the subtitle vanish).
         val cueCount = parse(content).count { it.body.isNotBlank() }
         require(cueCount > 0) { t("الترجمة الناتجة فارغة، لم تُطبَّق", "The translated subtitle is empty; it was not applied") }
+        val f = File(dir, "translated.srt")
         f.writeText(content)
-        val total = blocks.count { it.body.isNotBlank() }
         Prepared(
             f,
-            if (done < total) t("ترجمة جزئية: $done من $total", "Partial translation: $done of $total") else null,
+            if (res.failed > 0) t("ترجمة جزئية: بعض الأسطر بقيت بنصها الأصلي", "Partial translation: some lines kept the original text") else null,
         )
     }
 
@@ -145,19 +123,6 @@ object SubtitleHelper {
         }
         out.writeText(adjusted)
         return out
-    }
-
-    private fun translateBatch(tr: SubtitleTranslator, bodies: List<String>, target: String): List<String> {
-        // 1) fast engine, whole batch at once; 2) fast engine one by one; 3) MyMemory (small quota) one by one.
-        try {
-            if (bodies.size == 1) return listOf(tr.translateFast(bodies[0], "auto", target))
-            val res = tr.translateFast(bodies.joinToString("\n|||\n"), "auto", target)
-            val parts = res.split(Regex("\\s*\\|\\|\\|\\s*")).map { it.trim() }
-            if (parts.size == bodies.size) return parts
-            return bodies.map { tr.translateFast(it, "auto", target) }
-        } catch (e: Exception) {
-            return bodies.map { tr.translate(it, "auto", target) }
-        }
     }
 
     private fun decode(b: ByteArray): String {

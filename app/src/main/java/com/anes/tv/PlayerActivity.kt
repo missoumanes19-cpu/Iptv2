@@ -821,10 +821,9 @@ class PlayerActivity : ComponentActivity() {
         liveTrCache[src]?.let { showLiveTr(it); return }
         lifecycleScope.launch {
             val out = withContext(Dispatchers.IO) {
-                val tr = liveTranslator ?: com.anes.tv.features.SubtitleTranslator(store.translateEmail).also { liveTranslator = it }
-                runCatching { tr.translateFast(src, "auto", store.translateLang) }
-                    .recoverCatching { tr.translate(src, "auto", store.translateLang) }
-                    .getOrNull()
+                val tr = liveTranslator?.takeIf { it.target == store.translateLang }
+                    ?: com.anes.tv.features.SubtitleTranslator.forTarget(this@PlayerActivity, store.translateLang).also { liveTranslator = it }
+                tr.translate(src)
             }
             if (out != null && out.isNotBlank()) liveTrCache[src] = out
             // Ignore only if a newer line already started; if the original line ended meanwhile, still show it.

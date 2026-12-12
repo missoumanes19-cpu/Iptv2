@@ -1,80 +1,207 @@
 package com.anes.tv.features
 
+import android.content.Context
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
-/** Optional online translation via MyMemory. Avoid sending private subtitle content without consent. */
-class SubtitleTranslator(private val email: String = "") {
-    private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
-    private val fastClient = client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+/**
+ * Google Translate (public web endpoint, unofficial). Mirrors the Flutter SubtitleTranslator:
+ * batches, parallel workers, per-line fallback, and a persistent cache per target language.
+ * Subtitle text is sent online.
+ */
+class SubtitleTranslator private constructor(val target: String, private val file: File?) {
 
-    fun translate(text: String, source: String, target: String): String {
-        require(text.isNotBlank() && text.length <= 4500) { "النص فارغ أو أطول من الحد المسموح" }
-        val url = "https://api.mymemory.translated.net/get".toHttpUrl().newBuilder()
-            .addQueryParameter("q", text)
-            .addQueryParameter("langpair", (if (source.equals("auto", true)) "Autodetect" else source.lowercase()) + "|" + target.lowercase())
-            .apply { if (email.isNotBlank()) addQueryParameter("de", email) }
-            .build()
-        val request = Request.Builder().url(url).header("User-Agent", "ANES-TV/2").build()
-        client.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "فشل طلب الترجمة (${response.code})" }
-            val obj = JSONObject(response.body?.string().orEmpty())
-            val status = obj.opt("responseStatus")?.toString()?.toIntOrNull() ?: 200
-            val result = obj.optJSONObject("responseData")?.optString("translatedText").orEmpty()
-            check(status == 200 && !result.startsWith("MYMEMORY WARNING")) { "فشل طلب الترجمة ($status)" }
-            check(result.isNotBlank()) { "لم تُرجع خدمة الترجمة نتيجة" }
-            return unescapeHtml(result)
+    class BatchResult(val map: Map<String, String>, val failed: Int, val unique: Int)
+
+    private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+    private val cache: MutableMap<String, String> = synchronized(LOCK) { CACHES.getOrPut(target) { load(file) } }
+
+    companion object {
+        private const val MAX_CACHE = 5000
+        private const val KEEP_CACHE = 3000
+        private const val SAVE_EVERY = 15
+        private const val WORKERS = 4
+        private const val MAX_LINES = 25
+        private const val MAX_CHARS = 1200
+        private const val UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
+        private val LOCK = Any()
+        private val CACHES = HashMap<String, MutableMap<String, String>>()
+        private val DIRTY = HashMap<String, Int>()
+
+        fun forTarget(context: Context, target: String): SubtitleTranslator =
+            SubtitleTranslator(target, File(context.filesDir, "sub_tr_$target.json"))
+
+        /** Removes HTML/ASS tags and joins multi-line text into one line. */
+        fun clean(s: String): String = s
+            .replace(Regex("<[^>]*>|\\{[^}]*\\}"), "")
+            .replace(Regex("\\s*\\n\\s*"), " ")
+            .trim()
+
+        private fun load(file: File?): MutableMap<String, String> {
+            val map = LinkedHashMap<String, String>()
+            try {
+                if (file != null && file.exists()) {
+                    val obj = JSONObject(file.readText())
+                    obj.keys().forEach { k -> map[k] = obj.optString(k) }
+                }
+            } catch (_: Exception) {
+            }
+            return map
         }
+    }
+
+    fun flush() {
+        synchronized(LOCK) {
+            if ((DIRTY[target] ?: 0) > 0) persistLocked()
+        }
+    }
+
+    /** One line. Returns null on failure (nothing is cached then). */
+    fun translate(raw: String): String? {
+        val text = clean(raw)
+        if (text.isEmpty()) return null
+        synchronized(LOCK) { cache[text] }?.let { return it }
+        val out = request(text)?.takeIf { it.isNotBlank() } ?: return null
+        remember(text, out)
+        return out
     }
 
     /**
-     * Primary engine: no daily character quota like MyMemory's free tier, accepts ~4000 chars per request.
-     * It is Google's public web endpoint (unofficial), so callers must fall back to [translate] on failure.
+     * Translates many lines: cache hits first, then batches on 4 workers.
+     * A failed batch is retried line by line; lines that still fail keep their original text.
      */
-    fun translateFast(text: String, source: String, target: String): String {
-        require(text.isNotBlank() && text.length <= 4500) { "النص فارغ أو أطول من الحد المسموح" }
-        // Same request as the Flutter app (GET, same parameters), which is known to work.
-        val url = "https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder()
-            .addQueryParameter("client", "gtx")
-            .addQueryParameter("sl", if (source.equals("auto", true)) "auto" else source.lowercase())
-            .addQueryParameter("tl", target.lowercase())
-            .addQueryParameter("dt", "t")
-            .addQueryParameter("q", text)
-            .build()
-        val request = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
-        fastClient.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "فشل طلب الترجمة (${response.code})" }
-            val parts: JSONArray = JSONArray(response.body?.string().orEmpty()).getJSONArray(0)
-            val sb = StringBuilder()
-            for (i in 0 until parts.length()) sb.append(parts.getJSONArray(i).optString(0))
-            check(sb.isNotBlank()) { "لم تُرجع خدمة الترجمة نتيجة" }
-            return sb.toString()
+    fun translateAll(
+        raws: List<String>,
+        onProgress: (Double) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
+    ): BatchResult {
+        val out = HashMap<String, String>()
+        val todo = ArrayList<String>()
+        val seen = HashSet<String>()
+        synchronized(LOCK) {
+            for (r in raws) {
+                val c = clean(r)
+                if (c.isEmpty() || !seen.add(c)) continue
+                val hit = cache[c]
+                if (hit != null) out[c] = hit else todo.add(c)
+            }
+        }
+
+        val batches = ArrayList<List<String>>()
+        var cur = ArrayList<String>()
+        var len = 0
+        for (c in todo) {
+            if (cur.isNotEmpty() && (cur.size >= MAX_LINES || len + c.length > MAX_CHARS)) {
+                batches.add(cur)
+                cur = ArrayList()
+                len = 0
+            }
+            cur.add(c)
+            len += c.length + 1
+        }
+        if (cur.isNotEmpty()) batches.add(cur)
+
+        val total = todo.size
+        val doneCount = AtomicInteger(0)
+        val failed = AtomicInteger(0)
+        val results = ConcurrentHashMap<String, String>()
+        val next = AtomicInteger(0)
+        val workers = List(WORKERS) {
+            Thread {
+                while (!isCancelled()) {
+                    val i = next.getAndIncrement()
+                    if (i >= batches.size) return@Thread
+                    val b = batches[i]
+                    val res = requestBatch(b)
+                    if (res != null) {
+                        b.forEachIndexed { k, line ->
+                            results[line] = res[k]
+                            remember(line, res[k])
+                        }
+                    } else {
+                        for (line in b) {
+                            if (isCancelled()) return@Thread
+                            val t = translate(line)
+                            if (t == null) {
+                                failed.incrementAndGet()
+                                results[line] = line
+                            } else {
+                                results[line] = t
+                            }
+                        }
+                    }
+                    val done = doneCount.addAndGet(b.size)
+                    onProgress(if (total == 0) 1.0 else done.toDouble() / total)
+                }
+            }
+        }
+        workers.forEach { it.start() }
+        workers.forEach { it.join() }
+        flush()
+        out.putAll(results)
+        return BatchResult(out, failed.get(), seen.size)
+    }
+
+    private fun remember(src: String, out: String) {
+        synchronized(LOCK) {
+            cache[src] = out
+            val d = (DIRTY[target] ?: 0) + 1
+            DIRTY[target] = d
+            if (d >= SAVE_EVERY) persistLocked()
         }
     }
 
-    private fun unescapeHtml(s: String): String =
-        s.replace(Regex("&#(x?[0-9a-fA-F]+);")) { m ->
-            val v = m.groupValues[1]
-            val cp = if (v.startsWith("x", true)) v.substring(1).toIntOrNull(16) else v.toIntOrNull()
-            if (cp == null || cp !in 0..0x10FFFF) m.value else String(Character.toChars(cp))
+    /** Must be called while holding LOCK. */
+    private fun persistLocked() {
+        if (cache.size > MAX_CACHE) {
+            // Drop only the oldest entries, not the whole cache.
+            cache.keys.take(cache.size - KEEP_CACHE).forEach { cache.remove(it) }
         }
-            .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
-            .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+        DIRTY[target] = 0
+        val f = file ?: return
+        try {
+            val tmp = File(f.path + ".tmp")
+            tmp.writeText(JSONObject(cache as Map<*, *>).toString())
+            tmp.renameTo(f)
+        } catch (_: Exception) {
+        }
+    }
 
-    fun translateSrtBlocks(srt: String, source: String, target: String): String {
-        val blocks = srt.replace("\r\n", "\n").trim().split(Regex("\\n\\s*\\n"))
-        return blocks.joinToString("\n\n") { block ->
-            val lines = block.lines()
-            val firstText = lines.indexOfFirst { it.contains("-->") }.let { if (it < 0) lines.size else it + 1 }
-            if (firstText >= lines.size) block else {
-                val head = lines.take(firstText)
-                val body = lines.drop(firstText).joinToString("\n")
-                head.joinToString("\n") + "\n" + translate(body, source, target)
+    private fun requestBatch(lines: List<String>): List<String>? {
+        val joined = request(lines.joinToString("\n")) ?: return null
+        val parts = joined.trimEnd().split("\n")
+        if (parts.size != lines.size) return null // count changed: translate line by line
+        return parts.map { it.trim() }
+    }
+
+    private fun request(text: String): String? = try {
+        val url = "https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder()
+            .addQueryParameter("client", "gtx")
+            .addQueryParameter("sl", "auto")
+            .addQueryParameter("tl", target)
+            .addQueryParameter("dt", "t")
+            .addQueryParameter("q", text)
+            .build()
+        val req = Request.Builder().url(url).header("User-Agent", UA).build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) null else {
+                val segs = JSONArray(resp.body?.string().orEmpty()).getJSONArray(0)
+                val sb = StringBuilder()
+                for (i in 0 until segs.length()) {
+                    val seg = segs.optJSONArray(i)
+                    if (seg != null && seg.length() > 0) sb.append(seg.optString(0))
+                }
+                sb.toString()
             }
-        } + "\n"
+        }
+    } catch (_: Exception) {
+        null
     }
 }

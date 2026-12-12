@@ -226,7 +226,6 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     var subSize by remember { mutableStateOf(store.subtitleSize) }
     var subColor by remember { mutableStateOf(store.subtitleColor) }
     var subBg by remember { mutableStateOf(store.subtitleBg) }
-    var translateEmail by remember { mutableStateOf(store.translateEmail) }
     var engine by remember { mutableStateOf(store.playerEngine) }
     var decode by remember { mutableStateOf(store.decodeMode) }
     var aspect by remember { mutableStateOf(store.aspect) }
@@ -397,13 +396,6 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 listOf(0x00000000 to t("بدون", "None"), 0x80000000.toInt() to "50%", 0xC0000000.toInt() to "75%", 0xFF000000.toInt() to t("أسود كامل", "Solid")),
                 subBg,
             ) { subBg = it; store.subtitleBg = it }
-            OutlinedTextField(
-                value = translateEmail,
-                onValueChange = { translateEmail = it; store.translateEmail = it },
-                singleLine = true,
-                label = { Text(t("بريدك الإلكتروني (لحصة ترجمة أكبر)", "Your e-mail (larger translation quota)")) },
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
     val generalCard: @Composable () -> Unit = {

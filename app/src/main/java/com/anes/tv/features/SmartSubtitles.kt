@@ -7,8 +7,8 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Smart preload: finds an English subtitle, translates it to the chosen language in the background,
- * and keeps the result in a local cache. Mirrors the Flutter SmartSubtitlePreloader.
+ * Smart preload: finds an English subtitle (then one in the user's language), translates it
+ * in the background, and keeps the result in a local cache. Mirrors the Flutter SmartSubtitlePreloader.
  */
 object SmartSubtitles {
     private const val MAX_FILES = 150
@@ -21,7 +21,11 @@ object SmartSubtitles {
     fun cleanTitle(raw: String): String =
         raw.replace(Regex("\\[.*?]|\\|[^|]*\\||\\(\\d{4}\\)"), " ").replace(Regex("\\s+"), " ").trim()
 
-    /** Returns the path of a ready subtitle file, or null. Blocking: call it from a background thread. */
+    /**
+     * Returns the path of a subtitle file, or null. Blocking: call it from a background thread.
+     * A complete translation is cached; a partial one (more than 10% of lines failed) is returned
+     * for this session only and is retried next time.
+     */
     fun prepare(
         context: Context,
         http: OkHttpClient,
@@ -41,30 +45,42 @@ object SmartSubtitles {
                 cached.setLastModified(System.currentTimeMillis())
                 return cached.path
             }
-            val source = findEnglish(http, store, title) ?: return null
-            if (isCancelled()) return null
+
+            // English first, then the user's own language (no translation needed in that case).
+            var sourceLang = "en"
+            var source = findSub(http, store, title, "en")
+            if (source == null && target != "en") {
+                sourceLang = target
+                source = findSub(http, store, title, target)
+            }
+            if (isCancelled() || source == null) return null
             val blocks = parseBlocks(source)
             if (blocks.isEmpty()) return null
 
-            val translator = SubtitleTranslator(store.translateEmail)
             val deadline = System.currentTimeMillis() + TIMEOUT_MS
-            val done = HashMap<String, String>()
-            var failed = 0
-            val outputs = blocks.map { b ->
-                if (isCancelled() || System.currentTimeMillis() > deadline) return null
-                val text = if (target == "en") b.text else done.getOrPut(b.text) {
-                    runCatching { translator.translate(b.text, "en", target) }.getOrElse { failed++; b.text }
+            val cancelled = { isCancelled() || System.currentTimeMillis() > deadline }
+            var complete = true
+            val outputs: List<String>
+            if (sourceLang != target) {
+                val translator = SubtitleTranslator.forTarget(context, target)
+                val res = translator.translateAll(blocks.map { it.text }, isCancelled = cancelled)
+                if (cancelled()) return null
+                complete = res.unique == 0 || res.failed <= res.unique * 0.1
+                outputs = blocks.map { b ->
+                    val c = SubtitleTranslator.clean(b.text)
+                    "${b.head}\n${res.map[c] ?: c}"
                 }
-                "${b.head}\n$text"
+            } else {
+                outputs = blocks.map { "${it.head}\n${it.text}" }
             }
-            // Too many failed lines: not good enough to keep as the final version.
-            if (target != "en" && failed > done.size * 0.1) return null
 
+            val out = File(dir, if (complete) "$key.srt" else "$key.partial.srt")
             val tmp = File(dir, "$key.tmp")
             tmp.writeText(outputs.joinToString("\n\n") + "\n")
-            if (!tmp.renameTo(cached)) return null
+            out.delete()
+            if (!tmp.renameTo(out)) return null
             prune(dir)
-            return cached.path
+            return out.path
         } catch (_: Exception) {
             return null
         } finally {
@@ -72,12 +88,11 @@ object SmartSubtitles {
         }
     }
 
-    private fun findEnglish(http: OkHttpClient, store: Store, title: String): String? {
-        // Works without an account (public endpoint, as in the Flutter version). The official API is used when a key is set.
+    private fun findSub(http: OkHttpClient, store: Store, title: String, lang: String): String? {
         val client = OpenSubtitlesClient(http, store.osApiKey)
-        val list = if (store.osApiKey.isBlank()) runCatching { client.searchLegacy(title, "en") }.getOrDefault(emptyList())
-            else runCatching { client.search(title, "en") }.getOrDefault(emptyList())
-                .ifEmpty { runCatching { client.searchLegacy(title, "en") }.getOrDefault(emptyList()) }
+        val list = if (store.osApiKey.isBlank()) runCatching { client.searchLegacy(title, lang) }.getOrDefault(emptyList())
+        else runCatching { client.search(title, lang) }.getOrDefault(emptyList())
+            .ifEmpty { runCatching { client.searchLegacy(title, lang) }.getOrDefault(emptyList()) }
         val raw = list.asSequence().take(8).mapNotNull { r ->
             runCatching { r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass) }.getOrNull()
         }.firstOrNull { OpenSubtitlesClient.isUsable(it) } ?: return null
