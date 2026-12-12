@@ -167,6 +167,7 @@ class PlayerActivity : ComponentActivity() {
     private var tracks by mutableStateOf(Tracks.EMPTY)
     /** Subtitle files attached by the app; each has its own id so its track can be found after a reload. */
     private val extSubs = ArrayList<MediaItem.SubtitleConfiguration>()
+    private var lastSubtitleSource: File? = null
     private var extCounter = 0
     private var pendingExtId: String? = null
     private var pendingExtExplicit = false
@@ -208,6 +209,11 @@ class PlayerActivity : ComponentActivity() {
     private var hideJob: Job? = null
     private var retryJob: Job? = null
     private var retries = 0
+    // Adaptive recovery: count genuine rebuffer events after the first successful start.
+    private val recentStalls = ArrayDeque<Long>()
+    private var hadReadyPlayback = false
+    private var lastStallAtMs = 0L
+    private var adaptiveQualityReduced = false
 
     private val current: Channel get() = queue[index]
     private val seekable: Boolean get() = durationMs > 0
@@ -242,16 +248,17 @@ class PlayerActivity : ComponentActivity() {
         val client = buildHttpClient(store)
         epgApi = XtreamApi(client, DiskCache(File(cacheDir, "http")))
 
-        val bufferMs = store.bufferSeconds.coerceIn(5, 120) * 1000
-        val preMs = store.prebufferSeconds.coerceIn(0, 30) * 1000
-        val minMs = maxOf(bufferMs, preMs)
-        val cacheMb = if (store.weakDevice) minOf(store.cacheMb, 32) else store.cacheMb
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(minMs, maxOf(bufferMs * 2, minMs), maxOf(1500, preMs), maxOf(3000, preMs))
-            .setTargetBufferBytes(cacheMb.coerceIn(8, 512) * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .setBackBuffer(if (store.weakDevice) 0 else SHIFT_WINDOW_MS.toInt(), true)
-            .build()
+        // Match the Flutter/MPV buffering policy: live starts with a 30s read-ahead,
+        // VOD uses the configured prebuffer plan, and memory is capped at 64/32 MB.
+        val weakDevice = PlayerTuning.constrained(this@PlayerActivity, store.weakDevice)
+        val playerBuffer = PlayerTuning.config(
+            context = this,
+            live = current.kind == Kind.LIVE,
+            prebufferSeconds = store.prebufferSeconds,
+            cacheMb = store.cacheMb,
+            weakDevice = weakDevice,
+        )
+        val loadControl = PlayerTuning.buildLoadControl(playerBuffer)
         resize = when (store.aspect) {
             "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -324,7 +331,21 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onPlaybackStateChanged(state: Int) {
-            if (state == Player.STATE_READY) takeStartSubs()
+            if (state == Player.STATE_READY) {
+                takeStartSubs()
+                hadReadyPlayback = true
+                // Four calm minutes restore automatic ABR selection.
+                if (adaptiveQualityReduced && lastStallAtMs > 0L &&
+                    android.os.SystemClock.elapsedRealtime() - lastStallAtMs >= 4 * 60_000L) {
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+                    adaptiveQualityReduced = false
+                    recentStalls.clear()
+                }
+            }
+            if (state == Player.STATE_BUFFERING && hadReadyPlayback && player.playWhenReady && store.adaptiveCache) {
+                registerRebufferAndAdapt()
+            }
             buffering = state == Player.STATE_BUFFERING
             when (state) {
                 Player.STATE_READY -> {
@@ -349,8 +370,45 @@ class PlayerActivity : ComponentActivity() {
         override fun onTracksChanged(t: Tracks) {
             tracks = t
             if (pendingExtId != null) applySubtitleChoice(t)
+            else restoreSubtitlePreference(t)
         }
 
+    }
+
+    /** Mirrors Flutter PlaybackTuning: 2/4/6 stalls in a rolling 3-minute window. */
+    private fun registerRebufferAndAdapt() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        recentStalls.addLast(now)
+        while (recentStalls.isNotEmpty() && now - recentStalls.first() > 3 * 60_000L) {
+            recentStalls.removeFirst()
+        }
+        lastStallAtMs = now
+        val level = PlayerTuning.levelForStalls(recentStalls.size)
+        if (level == 0) return
+        val selected = player.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { group ->
+                (0 until group.length).filter { group.isTrackSelected(it) }
+                    .map { group.getTrackFormat(it).bitrate }
+            }.filter { it > 0 }.maxOrNull() ?: return
+        val lower = player.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { group ->
+                (0 until group.length).filter { group.isTrackSupported(it) }
+                    .map { group to it }
+            }
+            .mapNotNull { (group, trackIndex) ->
+                val format = group.getTrackFormat(trackIndex)
+                if (format.bitrate in 1 until selected) Triple(group, trackIndex, format.bitrate) else null
+            }
+            .maxByOrNull { it.third } ?: return
+        // Reduce only one rung at a time; do not override when the stream exposes no lower rendition.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+            .setOverrideForType(TrackSelectionOverride(lower.first.mediaTrackGroup, lower.second))
+            .build()
+        adaptiveQualityReduced = true
+        flash(tr("تقطّع الشبكة: خُفّضت الجودة تلقائياً", "Network stalls: quality reduced automatically", "Réseau instable : qualité réduite"))
     }
 
     private fun scheduleRetry(delayMs: Long) {
@@ -404,6 +462,10 @@ class PlayerActivity : ComponentActivity() {
         index = i.coerceIn(0, queue.lastIndex)
         retries = 0
         error = null
+        hadReadyPlayback = false
+        recentStalls.clear()
+        lastStallAtMs = 0L
+        adaptiveQualityReduced = false
         epg = emptyList()
         positionMs = 0
         durationMs = 0
@@ -837,9 +899,39 @@ class PlayerActivity : ComponentActivity() {
 
     private fun showSubtitleStyleMenu() {
         val (labels, actions) = subtitleStyleChoices(store) { applySubtitleStyle() }
+        val allLabels = labels + tr(
+            "⏱ ضبط توقيت الترجمة (${store.subtitleOffsetMs} ms)",
+            "⏱ Subtitle timing (${store.subtitleOffsetMs} ms)",
+            "⏱ Synchronisation (${store.subtitleOffsetMs} ms)"
+        )
         android.app.AlertDialog.Builder(this)
-            .setTitle(tr("مظهر الترجمة", "Subtitle style", "Style des sous-titres"))
-            .setItems(labels) { _, i -> actions[i]() }
+            .setTitle(tr("مظهر وإعدادات الترجمة", "Subtitle appearance & settings", "Style et réglages des sous-titres"))
+            .setItems(allLabels.toTypedArray()) { _, i ->
+                if (i < actions.size) actions[i]() else showSubtitleOffsetDialog()
+            }
+            .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
+    }
+
+    /** Offset is stored per active profile and applied to imported subtitle timestamps. */
+    private fun showSubtitleOffsetDialog() {
+        val steps = listOf(-10_000L, -5_000L, -2_000L, -500L, 0L, 500L, 2_000L, 5_000L, 10_000L)
+        val labels = steps.map { v ->
+            val sign = if (v > 0) "+" else ""
+            "$sign${v / 1000.0} s"
+        }.toTypedArray()
+        val current = store.subtitleOffsetMs
+        val selected = steps.indexOf(current).coerceAtLeast(4)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(tr("توقيت الترجمة — موجب = تأخير", "Subtitle timing — positive = delay", "Décalage — positif = retard"))
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                store.subtitleOffsetMs = steps[which]
+                lastSubtitleSource?.let { source ->
+                    // Reload with the new per-profile offset while preserving the current playback position.
+                    addSubtitle(source, explicit = true)
+                }
+                dialog.dismiss()
+                flash(tr("تم حفظ توقيت الترجمة", "Subtitle timing saved", "Synchronisation enregistrée"))
+            }
             .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
     }
 
@@ -850,6 +942,7 @@ class PlayerActivity : ComponentActivity() {
                 val r = SubtitleHelper.prepare(this@PlayerActivity, url, uri, target, store.language == "ar") { msg ->
                     runOnUiThread { subStatus = msg }
                 }
+                lastSubtitleSource = r.file
                 addSubtitle(r.file, explicit)
                 subStatus = r.note ?: tr("تمت إضافة الترجمة", "Subtitle added")
             } catch (e: CancellationException) {
@@ -864,9 +957,14 @@ class PlayerActivity : ComponentActivity() {
 
     private fun addSubtitle(file: File, explicit: Boolean = true) {
         val cur = player.currentMediaItem ?: return
-        val mime = if (file.extension.equals("ass", true)) MimeTypes.TEXT_SSA else MimeTypes.APPLICATION_SUBRIP
+        val offsetFile = runCatching { SubtitleHelper.withOffset(file, store.subtitleOffsetMs) }.getOrDefault(file)
+        val ext = offsetFile.extension.lowercase()
+        val mime = when (ext) {
+            "ass", "ssa" -> MimeTypes.TEXT_SSA
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
         val id = "anes_ext_${++extCounter}"
-        val sub = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file))
+        val sub = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(offsetFile))
             .setId(id)
             .setMimeType(mime)
             .setLabel(tr("ترجمة خارجية", "External"))
@@ -887,6 +985,35 @@ class PlayerActivity : ComponentActivity() {
         player.setMediaItem(cur.buildUpon().setSubtitleConfigurations(extSubs.toList()).build(), pos)
         player.prepare()
         player.playWhenReady = resume
+    }
+
+    private var restoringSubtitlePreference = false
+
+    private fun restoreSubtitlePreference(t: Tracks) {
+        if (restoringSubtitlePreference) return
+        val preference = store.subtitleTrackPreference ?: return
+        if (preference == "off") {
+            if (!player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) {
+                restoringSubtitlePreference = true
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                restoringSubtitlePreference = false
+            }
+            return
+        }
+        val match = t.groups.filter { it.type == C.TRACK_TYPE_TEXT }.firstNotNullOfOrNull { g ->
+            (0 until g.length).firstOrNull { i ->
+                val f = g.getTrackFormat(i)
+                f.language.equals(preference, true) || f.label.equals(preference, true)
+            }?.let { g to it }
+        } ?: return
+        if (match.first.isTrackSelected(match.second) || !match.first.isTrackSupported(match.second)) return
+        restoringSubtitlePreference = true
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(match.first.mediaTrackGroup, match.second))
+            .build()
+        restoringSubtitlePreference = false
     }
 
     private fun trackKey(f: Format): String = f.id ?: "${f.language}|${f.label}|${f.sampleMimeType}"
@@ -1009,7 +1136,7 @@ class PlayerActivity : ComponentActivity() {
                         val edge = maxOf(player.currentPosition, player.bufferedPosition)
                         val start = maxOf(0L, edge - SHIFT_WINDOW_MS)
                         shiftStartMs = start
-                        shiftWindowMs = if (store.weakDevice) 0L else edge - start
+                        shiftWindowMs = if (PlayerTuning.constrained(this@PlayerActivity, store.weakDevice)) 0L else edge - start
                     }
                     if (durationMs > 0 && player.duration != C.TIME_UNSET) durationMs = player.duration
                     delay(500)
@@ -1204,6 +1331,7 @@ class PlayerActivity : ComponentActivity() {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isText) {
                         TrackRow(stringResource(R.string.player_off), textOff) {
+                            store.subtitleTrackPreference = "off"
                             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
                             tracksDialog = null; showControls()
@@ -1217,6 +1345,11 @@ class PlayerActivity : ComponentActivity() {
                         ) {
                             val g = o.group
                             if (o.supported && g != null) {
+                                if (isText) {
+                                    val format = g.getTrackFormat(o.index)
+                                    store.subtitleTrackPreference = format.language?.takeIf { it.isNotBlank() && it != "und" }
+                                        ?: format.label?.takeIf { it.isNotBlank() }
+                                }
                                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                                     .setTrackTypeDisabled(type, false)
                                     .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, o.index))

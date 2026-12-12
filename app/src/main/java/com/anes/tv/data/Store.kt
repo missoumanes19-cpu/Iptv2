@@ -61,6 +61,12 @@ class Store(context: Context) {
         get() = sp.getInt("sub_size", 36)
         set(v) { sp.edit().putInt("sub_size", v).apply() }
 
+
+    /** Subtitle timing offset, isolated per active user/profile. Positive values delay subtitles. */
+    var subtitleOffsetMs: Long
+        get() = sp.getLong("sub_offset_${activeKey ?: "default"}", 0L)
+        set(v) { sp.edit().putLong("sub_offset_${activeKey ?: "default"}", v.coerceIn(-30_000L, 30_000L)).apply() }
+
     /** RGB text color */
     var subtitleColor: Int
         get() = sp.getInt("sub_color", 0xFFFFFF)
@@ -97,10 +103,20 @@ class Store(context: Context) {
         get() = sp.getString("os_pass", "") ?: ""
         set(v) { sp.edit().putString("os_pass", v).apply() }
 
+    /** Preferred subtitle track language for the active profile; "off" disables subtitles. */
+    var subtitleTrackPreference: String?
+        get() = sp.getString("sub_track_${activeKey ?: "default"}", null)
+        set(v) {
+            val e = sp.edit()
+            if (v == null) e.remove("sub_track_${activeKey ?: "default"}")
+            else e.putString("sub_track_${activeKey ?: "default"}", v)
+            e.apply()
+        }
+
     /** ARGB background color; the alpha byte is the opacity */
     var subtitleBg: Int
-        get() = sp.getInt("sub_bg", 0x80000000.toInt())
-        set(v) { sp.edit().putInt("sub_bg", v).apply() }
+        get() = sp.getInt(subtitleProfileKey("sub_bg"), sp.getInt("sub_bg", 0x80000000.toInt()))
+        set(v) { sp.edit().putInt(subtitleProfileKey("sub_bg"), v).apply() }
 
     /** auto | hardware | software */
     var decodeMode: String

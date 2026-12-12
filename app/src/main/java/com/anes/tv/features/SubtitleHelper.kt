@@ -44,11 +44,24 @@ object SubtitleHelper {
         }
 
         var text = decode(bytes)
-        val isAss = text.contains("[Script Info]", ignoreCase = true)
-        if (!isAss) text = toSrt(text)
+        val sourceName = (uri?.lastPathSegment ?: url?.substringBefore('?')?.substringAfterLast('/')).orEmpty()
+        val assLike = text.contains("[Script Info]", ignoreCase = true) &&
+            (text.contains("[Events]", true) || text.contains("[V4+ Styles]", true) ||
+             text.contains("[V4 Styles]", true) || sourceName.endsWith(".ass", true) ||
+             sourceName.endsWith(".ssa", true))
+        val isAss = assLike
+        if (!isAss) {
+            text = toSrt(text)
+            require(Regex("-->").findAll(text).count() > 0) {
+                t("ملف الترجمة لا يحتوي على توقيت صالح", "Subtitle file contains no valid timed cues")
+            }
+        }
 
         if (translateTo == null) {
-            val f = File(dir, if (isAss) "external.ass" else "external.srt")
+            val ext = if (isAss) {
+                if (sourceName.endsWith(".ssa", true)) "ssa" else "ass"
+            } else "srt"
+            val f = File(dir, "external_${System.currentTimeMillis()}.$ext")
             f.writeText(text)
             return@withContext Prepared(f, null)
         }
@@ -101,6 +114,39 @@ object SubtitleHelper {
         )
     }
 
+
+    /** Creates a timed copy with a user offset. Positive values delay cues; negative values advance them. */
+    fun withOffset(source: File, offsetMs: Long): File {
+        if (offsetMs == 0L) return source
+        val out = File(source.parentFile, "offset_${offsetMs}_${source.nameWithoutExtension}.${source.extension}")
+        val raw = source.readText()
+        val adjusted = if (source.extension.equals("ass", true) || source.extension.equals("ssa", true)) {
+            val time = Regex("""(?<!\d)(\d+):(\d{2}):(\d{2})\.(\d{2})(?!\d)""")
+            time.replace(raw) { m ->
+                val total = (((m.groupValues[1].toLong() * 60 + m.groupValues[2].toLong()) * 60 +
+                    m.groupValues[3].toLong()) * 1000 + m.groupValues[4].toLong() * 10 + offsetMs)
+                    .coerceAtLeast(0L)
+                val h = total / 3_600_000
+                val min = (total / 60_000) % 60
+                val sec = (total / 1000) % 60
+                val cs = (total % 1000) / 10
+                "%d:%02d:%02d.%02d".format(h, min, sec, cs)
+            }
+        } else {
+            val time = Regex("""(?<!\d)(?:(\d{1,2}):)?(\d{2}):(\d{2}),?(\d{3})(?!\d)""")
+            time.replace(raw) { m ->
+                val h = m.groupValues[1].ifBlank { "0" }.toLong()
+                val total = (((h * 60 + m.groupValues[2].toLong()) * 60 +
+                    m.groupValues[3].toLong()) * 1000 + m.groupValues[4].toLong() + offsetMs)
+                    .coerceAtLeast(0L)
+                "%02d:%02d:%02d,%03d".format(total / 3_600_000, (total / 60_000) % 60,
+                    (total / 1000) % 60, total % 1000)
+            }
+        }
+        out.writeText(adjusted)
+        return out
+    }
+
     private fun translateBatch(tr: SubtitleTranslator, bodies: List<String>, target: String): List<String> {
         // 1) fast engine, whole batch at once; 2) fast engine one by one; 3) MyMemory (small quota) one by one.
         try {
@@ -124,7 +170,7 @@ object SubtitleHelper {
         var s = raw.replace("\r\n", "\n").replace('\r', '\n').trim()
         if (s.startsWith("WEBVTT")) {
             s = s.substringAfter("\n\n", "")
-            s = Regex("(\\d{1,2}:)?(\\d{2}):(\\d{2})\\.(\\d{3})").replace(s) { m ->
+            s = Regex("(\d{1,2}:)?(\d{2}):(\d{2})\.(\d{3})").replace(s) { m ->
                 val h = m.groupValues[1].ifEmpty { "00:" }
                 "$h${m.groupValues[2]}:${m.groupValues[3]},${m.groupValues[4]}"
             }
