@@ -110,7 +110,7 @@ private fun SettingCard(title: String, icon: ImageVector, content: @Composable C
             Box(
                 Modifier.size(if (LocalIsTv.current) 54.dp else 46.dp).clip(box).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, box),
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp)) }
+            ) { SkinIcon(icon, null, tint = Accent, modifier = Modifier.size(24.dp)) }
             Spacer(Modifier.width(14.dp))
             Text(title, fontSize = if (LocalIsTv.current) 22.sp else 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         }
@@ -129,7 +129,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
             Text(label, fontSize = if (LocalIsTv.current) 17.sp else 15.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             if (selected) {
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = Color.White)
+                SkinIcon(Icons.Default.Check, null, Modifier.size(18.dp), tint = Color.White)
             }
         }
     }
@@ -159,10 +159,10 @@ private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChan
 private fun LinkRow(icon: ImageVector, title: String, onClick: () -> Unit) {
     TvCard(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), background = Color.Transparent) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp))
+            SkinIcon(icon, null, tint = Accent, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(14.dp))
             Text(title, Modifier.weight(1f), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            SkinIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -191,7 +191,7 @@ private fun PaletteGrid(selectedId: String, ar: Boolean, onPick: (String) -> Uni
                             .background(Brush.verticalGradient(listOf(p.accent2, p.accent)))
                             .then(if (on) Modifier.border(3.dp, Color.White, CircleShape) else Modifier),
                         contentAlignment = Alignment.Center,
-                    ) { if (on) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                    ) { if (on) SkinIcon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         if (ar) p.labelAr else p.labelEn, fontSize = 14.sp, maxLines = 1,
@@ -447,7 +447,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     val aboutCard: @Composable () -> Unit = {
         SettingCard(t("حول التطبيق", "About"), Icons.Default.Info) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.SmartDisplay, null, tint = Accent, modifier = Modifier.size(32.dp))
+                SkinIcon(Icons.Default.SmartDisplay, null, tint = Accent, modifier = Modifier.size(32.dp))
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("ANES TV", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
@@ -489,7 +489,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                                     background = Color(0x14FFFFFF),
                                 ) {
                                     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(icon, null, Modifier.size(34.dp), tint = Color(0xFF8DBBFF))
+                                        SkinIcon(icon, null, Modifier.size(34.dp), tint = Color(0xFF8DBBFF))
                                         Spacer(Modifier.height(8.dp))
                                         Text(label, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center)
                                     }
@@ -538,7 +538,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                             background = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent,
                         ) {
                             Row(Modifier.fillMaxSize().padding(horizontal = if (wide) 10.dp else 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(icon, null, tint = if (selected) Color(0xFF8DBBFF) else Muted, modifier = Modifier.size(20.dp))
+                                SkinIcon(icon, null, tint = if (selected) Color(0xFF8DBBFF) else Muted, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(7.dp))
                                 Text(label, Modifier.weight(1f), color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = if (wide) 14.sp else 11.sp, maxLines = 2,

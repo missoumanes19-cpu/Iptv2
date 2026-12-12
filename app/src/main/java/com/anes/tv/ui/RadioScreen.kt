@@ -142,7 +142,7 @@ fun RadioScreen(onBack: () -> Unit) {
             Box(
                 Modifier.size(responsiveDp(48.dp, 52.dp, 64.dp, 72.dp)).clip(RoundedCornerShape(22.dp)).clickable { goBack() },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+            ) { SkinIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
             Spacer(Modifier.width(10.dp))
             Text(
                 place?.title ?: country?.let { arabCountries[it] ?: it } ?: stringResource(R.string.radio_title),
@@ -197,9 +197,9 @@ fun RadioScreen(onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(item.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                Icon(Icons.Default.Pause, null, Modifier.size(22.dp).clickable { RadioPlayer.stop() })
+                SkinIcon(Icons.Default.Pause, null, Modifier.size(22.dp).clickable { RadioPlayer.stop() })
                 Spacer(Modifier.width(12.dp))
-                Icon(Icons.Default.Stop, stringResource(R.string.radio_stop), Modifier.size(22.dp).clickable { RadioPlayer.stop() })
+                SkinIcon(Icons.Default.Stop, stringResource(R.string.radio_stop), Modifier.size(22.dp).clickable { RadioPlayer.stop() })
             }
         }
     }
@@ -229,7 +229,7 @@ private fun StationList(
                     Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     Text(s.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Icon(
+                SkinIcon(
                     if (fav) Icons.Default.Star else Icons.Default.StarBorder, null,
                     Modifier.size(24.dp).clickable { api.toggleFavorite(s); onFavChanged() },
                     tint = if (fav) Color(0xFFF5B301) else Color.White,

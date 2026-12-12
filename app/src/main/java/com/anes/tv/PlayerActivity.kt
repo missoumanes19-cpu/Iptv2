@@ -1,5 +1,7 @@
 package com.anes.tv
 
+import com.anes.tv.ui.SkinIcon
+
 import android.net.Uri
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
@@ -82,6 +84,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -96,6 +99,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.TrackSelectionOverride
 import com.anes.tv.ui.ChromeActions
 import com.anes.tv.ui.ChromeData
@@ -174,6 +178,17 @@ class PlayerActivity : ComponentActivity() {
     private var subUrlDialog by mutableStateOf<Boolean?>(null) // value = translate?
     private var consentFor by mutableStateOf<Int?>(null) // 1 = from URL, 2 = from file
     private var subStatus by mutableStateOf<String?>(null)
+
+    // Live translation of the movie's own (embedded) subtitle line by line, like the Flutter version.
+    private var liveTrOn by mutableStateOf(false)
+    private var liveTrText by mutableStateOf<String?>(null)
+    private var liveTrSrc = ""
+    private var liveTrShownAt = 0L
+    private var liveTrHold: Job? = null
+    private val liveTrCache = object : LinkedHashMap<String, String>(256, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 1500
+    }
+    private var liveTranslator: com.anes.tv.features.SubtitleTranslator? = null
     private var sideOpen by mutableStateOf(false)
     private var notice by mutableStateOf<String?>(null)
     private var volume by mutableStateOf(0f)
@@ -303,6 +318,10 @@ class PlayerActivity : ComponentActivity() {
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+
+        override fun onCues(cueGroup: CueGroup) {
+            if (liveTrOn) onLiveSubText(cueGroup.cues.joinToString(" ") { it.text?.toString().orEmpty() })
+        }
 
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_READY) takeStartSubs()
@@ -482,19 +501,27 @@ class PlayerActivity : ComponentActivity() {
         val accountLabel = tr("⚙ حساب OpenSubtitles", "⚙ OpenSubtitles account", "⚙ Compte OpenSubtitles")
         val smartLabel = if (store.smartSub) tr("✔ الترجمة التلقائية المُسبقة", "✔ Smart preload", "✔ Préchargement intelligent")
             else tr("○ الترجمة التلقائية المُسبقة", "○ Smart preload", "○ Préchargement intelligent")
-        val labels = osLanguages.map { it.first } + accountLabel + smartLabel
-        android.app.AlertDialog.Builder(this)
-            .setTitle(tr("ترجمة من OpenSubtitles", "Subtitles from OpenSubtitles", "Sous-titres OpenSubtitles"))
-            .setItems(labels.toTypedArray()) { _, i ->
-                when (i) {
-                    osLanguages.size -> askOpenSubsCredentials {}
-                    osLanguages.size + 1 -> {
-                        store.smartSub = !store.smartSub
+        val urlLabel = tr("🌐 ترجمة ترجمة من رابط (تلقائي)", "🌐 Translate subtitle from link", "🌐 Traduire un sous-titre (lien)")
+        val fileLabel = tr("📁 ترجمة ملف من الجهاز (تلقائي)", "📁 Translate subtitle file", "📁 Traduire un fichier de sous-titres")
+        val liveLabel = if (liveTrOn) tr("✔ ترجمة الترجمة الحالية (مباشر) — إيقاف", "✔ Live subtitle translation — turn off", "✔ Traduction en direct — désactiver")
+            else tr("🌐 ترجمة الترجمة الحالية للعربية (مباشر)", "🌐 Translate current subtitle (live)", "🌐 Traduire le sous-titre actuel (direct)")
+        val labels = listOf(liveLabel, urlLabel, fileLabel) + osLanguages.map { it.first } + accountLabel + smartLabel
+        val head = 3
+        runCatching {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(tr("ترجمة", "Subtitles", "Sous-titres"))
+                .setItems(labels.toTypedArray()) { _, i ->
+                    when {
+                        i == 0 -> if (liveTrOn) setLiveTranslate(false) else startTranslateFlow(3)
+                        i == 1 -> startTranslateFlow(1)
+                        i == 2 -> startTranslateFlow(2)
+                        i - head == osLanguages.size -> askOpenSubsCredentials {}
+                        i - head == osLanguages.size + 1 -> { store.smartSub = !store.smartSub }
+                        else -> searchOpenSubs(osLanguages[i - head].second)
                     }
-                    else -> searchOpenSubs(osLanguages[i].second)
                 }
-            }
-            .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
+                .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
+        }.onFailure { flash(it.message ?: tr("تعذر فتح القائمة", "Cannot open the menu", "Impossible d'ouvrir le menu")) }
     }
 
     private fun askOpenSubsCredentials(onSaved: () -> Unit) {
@@ -712,12 +739,72 @@ class PlayerActivity : ComponentActivity() {
 
     // ------------------------------------------------------------------ external / translated subtitles
 
+    private fun cleanSub(v: String) = v.replace(Regex("<[^>]*>|\\{[^}]*}"), "").replace(Regex("\\s*\\n\\s*"), " ").trim()
+
+    private fun onLiveSubText(raw: String) {
+        val src = cleanSub(raw)
+        if (src == liveTrSrc) return
+        liveTrSrc = src
+        if (src.isEmpty()) { holdThenClearLiveTr(); return }
+        liveTrHold?.cancel()
+        liveTrCache[src]?.let { showLiveTr(it); return }
+        lifecycleScope.launch {
+            val out = withContext(Dispatchers.IO) {
+                val tr = liveTranslator ?: com.anes.tv.features.SubtitleTranslator(store.translateEmail).also { liveTranslator = it }
+                runCatching { tr.translateFast(src, "auto", store.translateLang) }
+                    .recoverCatching { tr.translate(src, "auto", store.translateLang) }
+                    .getOrNull()
+            }
+            if (out != null && out.isNotBlank()) liveTrCache[src] = out
+            // Ignore only if a newer line already started; if the original line ended meanwhile, still show it.
+            if (!liveTrOn || (liveTrSrc.isNotEmpty() && liveTrSrc != src)) return@launch
+            showLiveTr(out ?: src)
+        }
+    }
+
+    private fun showLiveTr(text: String) {
+        liveTrText = text
+        liveTrShownAt = System.currentTimeMillis()
+        if (liveTrSrc.isEmpty()) holdThenClearLiveTr()
+    }
+
+    /** The original line ended: keep the translation up long enough to be read. */
+    private fun holdThenClearLiveTr() {
+        val text = liveTrText ?: return
+        liveTrHold?.cancel()
+        val readMs = maxOf(1500L, text.length * 60L)
+        val left = readMs - (System.currentTimeMillis() - liveTrShownAt)
+        liveTrHold = lifecycleScope.launch {
+            if (left > 0) delay(left)
+            if (liveTrSrc.isEmpty()) liveTrText = null
+        }
+    }
+
+    private fun setLiveTranslate(on: Boolean) {
+        liveTrOn = on
+        liveTrSrc = ""
+        liveTrText = null
+        liveTrHold?.cancel()
+        playerView?.subtitleView?.visibility = if (on) android.view.View.GONE else android.view.View.VISIBLE
+        if (on) {
+            val hasText = player.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+            flash(
+                if (hasText) tr("ترجمة الترجمة: تشغيل", "Live subtitle translation: on", "Traduction des sous-titres : activée")
+                else tr("اختر ترجمة من زر CC أولاً", "Pick a subtitle with the CC button first", "Choisissez d'abord un sous-titre avec CC"),
+            )
+        } else flash(tr("ترجمة الترجمة: إيقاف", "Live subtitle translation: off", "Traduction des sous-titres : désactivée"))
+    }
+
     private fun startTranslateFlow(kind: Int) {
         if (store.translateConsent) proceedTranslate(kind) else consentFor = kind
     }
 
     private fun proceedTranslate(kind: Int) {
-        if (kind == 1) subUrlDialog = true else { pickTranslate = true; pickSubtitle.launch(arrayOf("*/*")) }
+        when (kind) {
+            1 -> subUrlDialog = true
+            3 -> setLiveTranslate(!liveTrOn)
+            else -> { pickTranslate = true; pickSubtitle.launch(arrayOf("*/*")) }
+        }
     }
 
     /** CC+: translate the subtitle link to the language selected in Settings. */
@@ -935,6 +1022,7 @@ class PlayerActivity : ComponentActivity() {
                             player = this@PlayerActivity.player
                             playerView = this
                             applySubtitleStyle()
+                            subtitleView?.visibility = if (liveTrOn) android.view.View.GONE else android.view.View.VISIBLE
                         }
                     },
                     update = { it.resizeMode = resize },
@@ -976,6 +1064,16 @@ class PlayerActivity : ComponentActivity() {
                 tracksDialog?.let { type -> TrackDialog(type) }
                 subUrlDialog?.let { translateFlag -> SubUrlDialog(translateFlag) }
                 consentFor?.let { ConsentDialog(it) }
+                liveTrText?.let { txt ->
+                    Text(
+                        txt,
+                        color = Color(0xFF000000.toInt() or store.subtitleColor),
+                        fontSize = store.subtitleSize.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp, start = 24.dp, end = 24.dp)
+                            .background(Color(store.subtitleBg), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
                 subStatus?.let { msg ->
                     Text(
                         msg, color = Color.White,
@@ -1070,7 +1168,7 @@ class PlayerActivity : ComponentActivity() {
         onClick: () -> Unit,
     ) {
         TvCard(onClick, modifier, shape = CircleShape) {
-            Icon(icon, null, Modifier.padding(if (big) 14.dp else 10.dp).size(if (big) 36.dp else 26.dp), tint = tint)
+            SkinIcon(icon, null, Modifier.padding(if (big) 14.dp else 10.dp).size(if (big) 36.dp else 26.dp), tint = tint)
         }
     }
 
@@ -1078,7 +1176,7 @@ class PlayerActivity : ComponentActivity() {
     private fun LabelBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
         TvCard(onClick, shape = RoundedCornerShape(50)) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+                SkinIcon(icon, null, Modifier.size(20.dp), tint = Color.White)
                 Spacer(Modifier.width(8.dp))
                 Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
@@ -1151,8 +1249,8 @@ class PlayerActivity : ComponentActivity() {
             text = {
                 Text(
                     tr(
-                        "سيتم إرسال نص الترجمة إلى خدمة MyMemory الخارجية لترجمته. الخدمة المجانية لها حصة يومية محدودة. هل توافق؟",
-                        "The subtitle text will be sent to the external MyMemory service for translation. The free service has a limited daily quota. Continue?",
+                        "سيتم إرسال نص الترجمة إلى خدمة ترجمة خارجية عبر الإنترنت لترجمته. هل توافق؟",
+                        "The subtitle text will be sent to an external online translation service. Continue?",
                     )
                 )
             },
@@ -1168,7 +1266,7 @@ class PlayerActivity : ComponentActivity() {
         TvCard(onClick, Modifier.fillMaxWidth(), selected = selected) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (selected) Icon(Icons.Default.Check, null, Modifier.size(20.dp))
+                if (selected) SkinIcon(Icons.Default.Check, null, Modifier.size(20.dp))
             }
         }
     }

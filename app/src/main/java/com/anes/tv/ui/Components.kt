@@ -55,20 +55,7 @@ import com.anes.tv.data.Kind
  * When [background] is given (list rows, tabs) focus is shown as a lighter overlay + white ring.
  */
 @Composable
-private fun uiCardShape(): Shape = when (LocalUiStyle.current) {
-    "classic" -> RoundedCornerShape(6.dp)
-    "minimal" -> RoundedCornerShape(3.dp)
-    "modern" -> RoundedCornerShape(22.dp)
-    "launcher" -> RoundedCornerShape(16.dp)
-    "wall" -> RoundedCornerShape(18.dp)
-    "guide" -> RoundedCornerShape(8.dp)
-    "console" -> RoundedCornerShape(14.dp)
-    "carousel" -> RoundedCornerShape(20.dp)
-    "circles" -> RoundedCornerShape(50)
-    "sidebar" -> RoundedCornerShape(10.dp)
-    "glass" -> RoundedCornerShape(22.dp)
-    else -> RoundedCornerShape(12.dp)
-}
+private fun uiCardShape(): Shape = skinShape()
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -83,6 +70,7 @@ fun TvCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
+    val skin = currentSkin()
     val fill = when {
         background != null && focused -> Color.White.copy(alpha = 0.22f).compositeOver(background)
         background != null -> background
@@ -108,7 +96,11 @@ fun TvCard(
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
             .background(if (styleOverlay == Color.Transparent) fill else fill.compositeOver(styleOverlay))
-            .then(if (focused) Modifier.border(focusWidth, ring, shape) else Modifier)
+            .then(
+                if (focused) Modifier.border(focusWidth, ring, shape)
+                else if (skin.border > 0.dp) Modifier.border(skin.border, LocalPalette.current.border, shape)
+                else Modifier,
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         content = content,
     )
@@ -129,7 +121,7 @@ fun RemoteImage(
 ) {
     if (url.isBlank()) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Icon(fallback, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+            SkinIcon(fallback, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
         }
     } else {
         AsyncImage(model = url, contentDescription = null, modifier = modifier, contentScale = contentScale)
@@ -158,7 +150,7 @@ fun ChannelRow(
                     )
                 }
             }
-            if (fav) Icon(Icons.Default.Star, null, tint = Gold, modifier = Modifier.size(20.dp))
+            if (fav) SkinIcon(Icons.Default.Star, null, tint = Gold, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -176,7 +168,7 @@ fun PosterCard(
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
                 RemoteImage(ch.logo, Modifier.fillMaxSize(), ContentScale.Crop, kindIcon(ch.kind))
                 if (fav) {
-                    Icon(
+                    SkinIcon(
                         Icons.Default.Star, null, tint = Gold,
                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(responsiveDp(18.dp, 20.dp, 26.dp, 32.dp)),
                     )
@@ -203,7 +195,7 @@ fun NavChip(
 ) {
     TvCard(onClick, modifier, shape = RoundedCornerShape(50), selected = selected) {
         Row(Modifier.padding(horizontal = responsiveDp(12.dp, 16.dp, 22.dp, 28.dp), vertical = responsiveDp(8.dp, 10.dp, 14.dp, 16.dp)), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Icon(icon, label, Modifier.size(responsiveDp(18.dp, 22.dp, 28.dp, 34.dp)))
+            if (icon != null) SkinIcon(icon, label, Modifier.size(responsiveDp(18.dp, 22.dp, 28.dp, 34.dp)))
             if (icon != null && label != null) Spacer(Modifier.width(8.dp))
             if (label != null) Text(label, style = if (LocalIsTv.current) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -252,7 +244,7 @@ fun ActionButton(
     val fg = if (filled) MaterialTheme.colorScheme.onPrimary else Color.White
     TvCard(onClick, modifier, shape = RoundedCornerShape(50), background = if (filled) Accent else Color(0x33FFFFFF)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(20.dp), tint = fg)
+            SkinIcon(icon, null, Modifier.size(20.dp), tint = fg)
             Spacer(Modifier.width(8.dp))
             Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }

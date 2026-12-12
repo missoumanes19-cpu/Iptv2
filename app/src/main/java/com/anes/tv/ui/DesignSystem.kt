@@ -47,6 +47,6 @@ fun IndependentDesign(screen: String, fallbackPalette: String, fallbackStyle: St
         outlineVariant = palette.border
     )
     CompositionLocalProvider(LocalPalette provides palette, LocalUiStyle provides style) {
-        MaterialTheme(colorScheme = scheme, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography, content = content)
+        MaterialTheme(colorScheme = scheme, shapes = skinShapes(skinOf(style)), typography = skinTypography(skinOf(style)), content = content)
     }
 }

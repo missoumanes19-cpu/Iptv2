@@ -229,7 +229,7 @@ private fun HomeMenu(
                 if (last != null) {
                     TvCard({ onPlay(listOf(last), 0) }, shape = RoundedCornerShape(20.dp), background = PanelBg, modifier = Modifier.weight(1f, fill = false)) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.History, null, Modifier.size(16.dp))
+                            SkinIcon(Icons.Default.History, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 stringResource(R.string.last_channel) + ": " + last.name,
@@ -320,13 +320,13 @@ private fun MenuTile(t: Tile, modifier: Modifier) {
     ) {
         if (t.flat) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(t.icon, null, Modifier.size(22.dp), tint = Color.White)
+                SkinIcon(t.icon, null, Modifier.size(22.dp), tint = Color.White)
                 Spacer(Modifier.width(8.dp))
                 Text(t.label, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(t.icon, null, Modifier.size(if (t.big) { if (LocalIsTv.current) 88.dp else 76.dp } else if (LocalIsTv.current) 38.dp else 30.dp), tint = Color.White)
+                SkinIcon(t.icon, null, Modifier.size(if (t.big) { if (LocalIsTv.current) 88.dp else 76.dp } else if (LocalIsTv.current) 38.dp else 30.dp), tint = Color.White)
                 Spacer(Modifier.height(if (t.big) 14.dp else 4.dp))
                 Text(
                     t.label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -414,7 +414,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Mod
         modifier.height(38.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x1AFFFFFF)).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.Search, null, Modifier.size(20.dp))
+        SkinIcon(Icons.Default.Search, null, Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
@@ -544,7 +544,7 @@ private fun Panes(
                         RemoteImage(ch.logo, Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x42000000)), fallback = kindIcon(ch.kind))
                         Spacer(Modifier.width(10.dp))
                         Text(ch.name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) Gold else MaterialTheme.colorScheme.onSurface)
-                        if (ch.favKey in favKeys) Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
+                        if (ch.favKey in favKeys) SkinIcon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
                     }
                 }
             }
@@ -572,14 +572,14 @@ private fun Panes(
                         Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)).background(Color(0xFF171D28)), contentAlignment = Alignment.Center) {
                             RemoteImage(ch.logo, Modifier.fillMaxSize(), ContentScale.Crop, kindIcon(ch.kind))
                             if (ch.favKey in favKeys) {
-                                Icon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp), tint = Gold)
+                                SkinIcon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp), tint = Gold)
                             }
                             if (ch.kind != Kind.LIVE) {
                                 Box(
                                     Modifier.align(Alignment.BottomEnd).padding(6.dp)
                                         .clip(CircleShape).background(Color(0xCC111111))
                                         .clickable { enqueueDownload(ch) }.padding(8.dp),
-                                ) { Icon(Icons.Default.Download, "تنزيل", Modifier.size(18.dp), tint = Color.White) }
+                                ) { SkinIcon(Icons.Default.Download, "تنزيل", Modifier.size(18.dp), tint = Color.White) }
                             }
                         }
                         Text(ch.name, Modifier.fillMaxWidth(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -613,10 +613,10 @@ private fun Panes(
                                 Text(ch.group, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xB3FFFFFF))
                             }
                         }
-                        if (ch.favKey in favKeys) Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
+                        if (ch.favKey in favKeys) SkinIcon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
                         if (ch.kind != Kind.LIVE) {
                             Box(Modifier.padding(start = 8.dp).clip(CircleShape).clickable { enqueueDownload(ch) }.padding(6.dp)) {
-                                Icon(Icons.Default.Download, "تنزيل", Modifier.size(18.dp), tint = Color.White)
+                                SkinIcon(Icons.Default.Download, "تنزيل", Modifier.size(18.dp), tint = Color.White)
                             }
                         }
                     }
@@ -655,7 +655,7 @@ private fun Panes(
                             color = if (on) Gold else Color.White,
                         )
                         if (ch.favKey in favKeys) {
-                            Icon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(8.dp).size(18.dp), tint = Gold)
+                            SkinIcon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(8.dp).size(18.dp), tint = Gold)
                         }
                     }
                 }
@@ -732,7 +732,7 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
             if (ch.logo.isNotBlank()) {
                 RemoteImage(ch.logo, Modifier.fillMaxSize().padding(18.dp), ContentScale.Fit, kindIcon(ch.kind))
             }
-            Icon(Icons.Default.PlayCircleFilled, null, Modifier.size(56.dp), tint = Color(0xB3FFFFFF))
+            SkinIcon(Icons.Default.PlayCircleFilled, null, Modifier.size(56.dp), tint = Color(0xB3FFFFFF))
         }
         Column(
             Modifier.fillMaxWidth().weight(1f).background(Color(0x42000000)).verticalScroll(rememberScrollState()).padding(14.dp),
@@ -780,7 +780,7 @@ private fun hm(epochSec: Long): String {
 private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
     TvCard(onClick = onClick, modifier = Modifier.size(40.dp), shape = CircleShape, background = PanelBg) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(icon, description, Modifier.size(20.dp))
+            SkinIcon(icon, description, Modifier.size(20.dp))
         }
     }
 }
@@ -827,7 +827,7 @@ private fun CarouselHome(tiles: List<Tile>, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TvCard(onClick = current.onClick, Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(20.dp), background = PanelBg) {
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(p.homeGrad))) {
-                Icon(current.icon, null, Modifier.align(Alignment.TopEnd).padding(28.dp).size(84.dp), tint = Color.White.copy(alpha = .85f))
+                SkinIcon(current.icon, null, Modifier.align(Alignment.TopEnd).padding(28.dp).size(84.dp), tint = Color.White.copy(alpha = .85f))
                 Text(
                     current.label, Modifier.align(Alignment.BottomStart).padding(28.dp),
                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 40.sp,
@@ -861,7 +861,7 @@ private fun CirclesHome(tiles: List<Tile>, modifier: Modifier) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 TvCard(onClick = t.onClick, Modifier.size(responsiveDp(110.dp, 130.dp, 160.dp, 180.dp)), shape = CircleShape, background = accent) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(t.icon, null, Modifier.size(44.dp), tint = Color.White)
+                        SkinIcon(t.icon, null, Modifier.size(44.dp), tint = Color.White)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -886,7 +886,7 @@ private fun SidebarHome(tiles: List<Tile>, modifier: Modifier) {
             items(tiles) { t ->
                 TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(60.dp), shape = RoundedCornerShape(10.dp), background = PanelBg) {
                     Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(t.icon, null, Modifier.size(26.dp))
+                        SkinIcon(t.icon, null, Modifier.size(26.dp))
                         if (focused) {
                             Spacer(Modifier.width(14.dp))
                             Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
@@ -912,7 +912,7 @@ private fun GlassHome(tiles: List<Tile>, modifier: Modifier) {
             TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(responsiveDp(120.dp, 140.dp, 170.dp, 190.dp)),
                 shape = RoundedCornerShape(22.dp), background = Color(0x2EFFFFFF)) {
                 Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Icon(t.icon, null, Modifier.size(30.dp), tint = Color.White)
+                    SkinIcon(t.icon, null, Modifier.size(30.dp), tint = Color.White)
                     Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 }
             }
@@ -926,7 +926,7 @@ private fun WallTile(t: Tile, modifier: Modifier) {
     val brush = if (t.flat) Brush.linearGradient(listOf(PanelBg, PanelBg)) else Brush.verticalGradient(p.tileGrad)
     TvCard(onClick = t.onClick, modifier = modifier, shape = RoundedCornerShape(18.dp), background = PanelBg) {
         Box(Modifier.fillMaxSize().background(brush)) {
-            Icon(t.icon, null, Modifier.align(Alignment.TopStart).padding(16.dp).size(34.dp), tint = Color.White)
+            SkinIcon(t.icon, null, Modifier.align(Alignment.TopStart).padding(16.dp).size(34.dp), tint = Color.White)
             Text(
                 t.label, Modifier.align(Alignment.BottomStart).padding(14.dp),
                 color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -942,11 +942,11 @@ private fun GuideTile(t: Tile) {
     TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(72.dp), shape = RoundedCornerShape(10.dp), background = PanelBg) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(accent), contentAlignment = Alignment.Center) {
-                Icon(t.icon, null, Modifier.size(24.dp), tint = Color.White)
+                SkinIcon(t.icon, null, Modifier.size(24.dp), tint = Color.White)
             }
             Spacer(Modifier.width(14.dp))
             Text(t.label, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Default.ChevronRight, null, Modifier.size(24.dp), tint = Color(0x99FFFFFF))
+            SkinIcon(Icons.Default.ChevronRight, null, Modifier.size(24.dp), tint = Color(0x99FFFFFF))
         }
     }
 }
@@ -964,7 +964,7 @@ private fun ConsoleHome(tiles: List<Tile>, modifier: Modifier) {
             items(tiles) { t ->
                 TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp), background = PanelBg) {
                     Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(t.icon, null, Modifier.size(22.dp))
+                        SkinIcon(t.icon, null, Modifier.size(22.dp))
                         Spacer(Modifier.width(10.dp))
                         Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
                     }
@@ -974,7 +974,7 @@ private fun ConsoleHome(tiles: List<Tile>, modifier: Modifier) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TvCard(onClick = hero.onClick, Modifier.fillMaxWidth().weight(1.4f), shape = RoundedCornerShape(24.dp), background = PanelBg) {
                 Box(Modifier.fillMaxSize().background(Brush.linearGradient(p.homeGrad))) {
-                    Icon(hero.icon, null, Modifier.align(Alignment.TopEnd).padding(24.dp).size(72.dp), tint = Color.White.copy(alpha = .85f))
+                    SkinIcon(hero.icon, null, Modifier.align(Alignment.TopEnd).padding(24.dp).size(72.dp), tint = Color.White.copy(alpha = .85f))
                     Text(
                         hero.label, Modifier.align(Alignment.BottomStart).padding(24.dp),
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 34.sp,
@@ -990,7 +990,7 @@ private fun ConsoleHome(tiles: List<Tile>, modifier: Modifier) {
                 items(tiles.drop(1)) { t ->
                     TvCard(onClick = t.onClick, Modifier.fillMaxWidth().height(96.dp), shape = RoundedCornerShape(14.dp), background = PanelBg) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            Icon(t.icon, null, Modifier.size(24.dp))
+                            SkinIcon(t.icon, null, Modifier.size(24.dp))
                             Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
                         }
                     }

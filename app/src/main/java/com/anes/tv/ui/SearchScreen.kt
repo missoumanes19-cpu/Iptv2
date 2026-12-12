@@ -77,7 +77,7 @@ fun SearchScreen(vm: MainViewModel, onBack: () -> Unit, onPick: (Channel) -> Uni
         Row(verticalAlignment = Alignment.CenterVertically) {
             TvCard(onBack, Modifier.size(responsiveDp(48.dp, 52.dp, 64.dp, 72.dp)), shape = RoundedCornerShape(22.dp)) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
+                    SkinIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
                 }
             }
             Spacer(Modifier.size(8.dp))
@@ -114,7 +114,7 @@ fun SearchScreen(vm: MainViewModel, onBack: () -> Unit, onPick: (Channel) -> Uni
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = responsiveDp(10.dp, 12.dp, 18.dp, 22.dp)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(kindIcon(ch.kind), null, Modifier.size(22.dp))
+                        SkinIcon(kindIcon(ch.kind), null, Modifier.size(22.dp))
                         Spacer(Modifier.size(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -14,7 +14,7 @@ object SubtitleHelper {
     private class Block(val head: String, val body: String)
 
     private const val MAX_BYTES = 8 * 1024 * 1024
-    private const val BATCH_BYTES = 400 // MyMemory accepts ~500 bytes per request
+    private const val BATCH_BYTES = 1800 // fast engine takes ~4000 chars; MyMemory fallback is split smaller
 
     suspend fun prepare(
         ctx: Context,
@@ -98,10 +98,16 @@ object SubtitleHelper {
     }
 
     private fun translateBatch(tr: SubtitleTranslator, bodies: List<String>, target: String): List<String> {
-        if (bodies.size == 1) return listOf(tr.translate(bodies[0], "auto", target))
-        val res = tr.translate(bodies.joinToString("\n|||\n"), "auto", target)
-        val parts = res.split(Regex("\\s*\\|\\|\\|\\s*")).map { it.trim() }
-        return if (parts.size == bodies.size) parts else bodies.map { tr.translate(it, "auto", target) }
+        // 1) fast engine, whole batch at once; 2) fast engine one by one; 3) MyMemory (small quota) one by one.
+        try {
+            if (bodies.size == 1) return listOf(tr.translateFast(bodies[0], "auto", target))
+            val res = tr.translateFast(bodies.joinToString("\n|||\n"), "auto", target)
+            val parts = res.split(Regex("\\s*\\|\\|\\|\\s*")).map { it.trim() }
+            if (parts.size == bodies.size) return parts
+            return bodies.map { tr.translateFast(it, "auto", target) }
+        } catch (e: Exception) {
+            return bodies.map { tr.translate(it, "auto", target) }
+        }
     }
 
     private fun decode(b: ByteArray): String {

@@ -137,7 +137,7 @@ private fun SeriesHeader(name: String, logo: String, fav: Boolean, onFav: () -> 
         Spacer(Modifier.width(responsiveDp(12.dp, 16.dp, 24.dp, 32.dp)))
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
         TvCard(onFav, shape = CircleShape) {
-            Icon(
+            SkinIcon(
                 if (fav) Icons.Default.Star else Icons.Default.StarBorder, null,
                 Modifier.padding(10.dp).size(26.dp), tint = Gold,
             )
@@ -172,7 +172,7 @@ private fun SeriesList(
                     ChannelRow(ep, isEpFav(ep), { onPlay(eps, i) }, { toggleEp(ep) })
                 }
                 IconButton(onClick = { onDownload(ep) }) {
-                    Icon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
+                    SkinIcon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -210,12 +210,12 @@ private fun SeriesWall(
                             color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                         )
                         if (isEpFav(ep)) {
-                            Icon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(8.dp).size(18.dp), tint = Gold)
+                            SkinIcon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(8.dp).size(18.dp), tint = Gold)
                         }
                         Box(
                             Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(CircleShape)
                                 .background(Color(0xCC111111)).clickable { onDownload(ep) }.padding(7.dp),
-                        ) { Icon(Icons.Default.Download, "تنزيل", Modifier.size(16.dp), tint = Color.White) }
+                        ) { SkinIcon(Icons.Default.Download, "تنزيل", Modifier.size(16.dp), tint = Color.White) }
                     }
                     Text(
                         ep.name, Modifier.fillMaxWidth().padding(10.dp),
@@ -251,9 +251,9 @@ private fun SeriesGuide(
                         fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0x99FFFFFF), maxLines = 1,
                     )
                     Text(ep.name, Modifier.weight(1f), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (isEpFav(ep)) Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
+                    if (isEpFav(ep)) SkinIcon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
                     IconButton(onClick = { onDownload(ep) }) {
-                        Icon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
+                        SkinIcon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -294,7 +294,7 @@ private fun SeriesConsole(
                         CompactEpisode(ep, i, isEpFav(ep), { onPlay(eps, i) }, { toggleEp(ep) })
                     }
                     IconButton(onClick = { onDownload(ep) }) {
-                        Icon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
+                        SkinIcon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -317,7 +317,7 @@ private fun CompactEpisode(ep: Channel, index: Int, fav: Boolean, onClick: () ->
                 Text(ep.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Text("الحلقة ${index + 1}", fontSize = 12.sp, color = Color(0xB3FFFFFF))
             }
-            if (fav) Icon(Icons.Default.Star, null, Modifier.size(18.dp), tint = Gold)
+            if (fav) SkinIcon(Icons.Default.Star, null, Modifier.size(18.dp), tint = Gold)
         }
     }
 }

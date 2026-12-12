@@ -195,7 +195,7 @@ private fun SourceHero(title: String, subtitle: String, icon: ImageVector) {
             Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(CardBlue),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, modifier = Modifier.size(28.dp), tint = Color.White)
+            SkinIcon(icon, null, modifier = Modifier.size(28.dp), tint = Color.White)
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
@@ -219,7 +219,7 @@ private fun SourceCard(
                 Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(CardBlue),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, null, modifier = Modifier.size(22.dp), tint = Color.White)
+                SkinIcon(icon, null, modifier = Modifier.size(22.dp), tint = Color.White)
             }
             Column {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -258,7 +258,7 @@ private fun XtreamPage(
         vm.addXtream(name, host, user, pass) { clear() }
     }
     TextButton(onClick = onSavedList, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Default.Dns, null, tint = LightBlue)
+        SkinIcon(Icons.Default.Dns, null, tint = LightBlue)
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.saved_servers_fmt, savedCount), color = LightBlue)
     }
@@ -329,7 +329,7 @@ private fun OnlinePage(
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
+        SkinIcon(
             Icons.Default.CloudDone, null,
             modifier = Modifier.size(32.dp),
             tint = if (connected) Color(0xFF19B37A) else Color(0xFF8A94A6),
@@ -355,7 +355,7 @@ private fun OnlinePage(
             TvCard({ vm.activate(p) }, shape = RoundedCornerShape(12.dp), selected = selected) {
                 Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (selected) {
-                        Icon(Icons.Default.Check, null, Modifier.size(18.dp))
+                        SkinIcon(Icons.Default.Check, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(stringResource(R.string.online_server_fmt, i + 1), style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -404,7 +404,7 @@ private fun SavedPage(
 fun ScreenHeader(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         TvCard(onBack, shape = CircleShape) {
-            Icon(
+            SkinIcon(
                 Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back),
                 Modifier.padding(10.dp).size(24.dp),
             )
@@ -458,7 +458,7 @@ private fun WideButton(
         background = if (filled) LightBlue else Color(0xFF0A0E14),
     ) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(20.dp), tint = fg)
+            SkinIcon(icon, null, Modifier.size(20.dp), tint = fg)
             Spacer(Modifier.width(8.dp))
             Text(text, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
@@ -470,7 +470,7 @@ private fun ProfileRow(p: Profile, isActive: Boolean, onClick: () -> Unit, onDel
     val hideDetails = Store(LocalContext.current).serverType == "github"
     TvCard(onClick, Modifier.fillMaxWidth(), onLongClick = onDelete, selected = isActive) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Dns, null, tint = Accent)
+            SkinIcon(Icons.Default.Dns, null, tint = Accent)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
@@ -485,7 +485,7 @@ private fun ProfileRow(p: Profile, isActive: Boolean, onClick: () -> Unit, onDel
             if (isActive) Text(stringResource(R.string.badge_active), color = Accent, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.width(8.dp))
             TvCard(onDelete, shape = CircleShape) {
-                Icon(Icons.Default.Delete, stringResource(R.string.delete), Modifier.padding(8.dp).size(20.dp))
+                SkinIcon(Icons.Default.Delete, stringResource(R.string.delete), Modifier.padding(8.dp).size(20.dp))
             }
         }
     }

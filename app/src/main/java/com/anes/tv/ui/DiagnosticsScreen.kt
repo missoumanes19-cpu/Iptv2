@@ -99,7 +99,7 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
             Box(
                 Modifier.size(responsiveDp(48.dp, 52.dp, 64.dp, 72.dp)).clip(RoundedCornerShape(22.dp)).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+            ) { SkinIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
             Spacer(Modifier.size(10.dp))
             Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))

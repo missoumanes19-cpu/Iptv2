@@ -1,5 +1,25 @@
 package com.anes.tv.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.VolumeUp
+
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -220,26 +240,26 @@ private fun RoundButton(icon: String, onClick: () -> Unit) {
         Modifier.size(responsiveDp(48.dp, 56.dp, 72.dp, 88.dp)),
         shape = CircleShape,
         background = Color(0xCC6A4BD8),
-    ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ChromeText(icon, 15, bold = true) } }
+    ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Glyph(icon, 15) } }
 }
 
 @Composable
 private fun BigControl(icon: String, onClick: () -> Unit) {
     TvCard(onClick, Modifier.size(responsiveDp(76.dp, 96.dp, 128.dp, 152.dp)), shape = CircleShape, background = Color(0x55000000)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            ChromeText(icon, 32, bold = true)
+            Glyph(icon, 32)
         }
     }
 }
 
 @Composable
 private fun ToolItem(icon: String, label: String, onClick: () -> Unit) {
-    TvCard(onClick, shape = RoundedCornerShape(10.dp), background = Color(0x33000000)) {
+    TvCard(onClick, shape = skinShape(), background = Color(0x33000000)) {
         Column(
         Modifier.padding(horizontal = responsiveDp(10.dp, 16.dp, 22.dp, 28.dp), vertical = responsiveDp(8.dp, 10.dp, 14.dp, 18.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ChromeText(icon, 18, bold = true)
+        Glyph(icon, 18)
         ChromeText(label, 11)
         }
     }
@@ -411,7 +431,7 @@ private fun ChromePill(label: String, big: Boolean = false, onClick: () -> Unit)
             .padding(horizontal = if (big) 22.dp else 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ChromeText(label, if (big) 18 else 11, bold = big)
+        Glyph(label, if (big) 18 else 11, bold = big)
     }
 }
 
@@ -423,6 +443,37 @@ private fun Tag(text: String, color: Color = Color(0x66FFFFFF)) {
     Box(Modifier.clip(RoundedCornerShape(4.dp)).background(color).padding(horizontal = 7.dp, vertical = 2.dp)) {
         ChromeText(text, 9, bold = true)
     }
+}
+
+
+private fun glyphVector(t: String): ImageVector? = when (t) {
+    "☰" -> Icons.Default.FormatListBulleted
+    "⛶" -> Icons.Default.AspectRatio
+    "🔊" -> Icons.Default.VolumeUp
+    "CC" -> Icons.Default.ClosedCaption
+    "+CC" -> Icons.Default.Translate
+    "⊞" -> Icons.Default.GridView
+    "Aa" -> Icons.Default.TextFields
+    "⏮" -> Icons.Default.SkipPrevious
+    "⏭" -> Icons.Default.SkipNext
+    "▶" -> Icons.Default.PlayArrow
+    "❚❚" -> Icons.Default.Pause
+    "←" -> Icons.AutoMirrored.Filled.ArrowBack
+    "⚙" -> Icons.Default.Settings
+    "▭" -> Icons.Default.PictureInPictureAlt
+    "🔒" -> Icons.Default.Lock
+    "★" -> Icons.Default.Star
+    "☆" -> Icons.Default.StarBorder
+    else -> null
+}
+
+/** Player button symbol: drawn with the current skin's own icon family; plain text when it has no icon. */
+@Composable
+private fun Glyph(text: String, size: Int, bold: Boolean = true) {
+    val v = glyphVector(text)
+    if (v == null) { ChromeText(text, size, bold = bold); return }
+    val d = responsiveDp((size * 1.4f).dp, (size * 1.6f).dp, (size * 2f).dp, (size * 2.3f).dp)
+    SkinIcon(v, null, Modifier.size(d), tint = Color.White)
 }
 
 @Composable
