@@ -373,8 +373,8 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
         }
     }
     val translateCard: @Composable () -> Unit = {
-        SettingCard(t("ترجمة التنزيلات التلقائية", "Automatic subtitle translation"), Icons.Default.Translate) {
-            Label(t("لغة الترجمة", "Translation language"))
+        SettingCard(t("ترجمة الكتابة", "Subtitle translation"), Icons.Default.Translate) {
+            Label(t("لغة الترجمة (للتنزيل والترجمة المباشرة)", "Translation language (downloads and live)"))
             LanguageChips(
                 listOf(
                     "ar" to "العربية", "en" to "English", "fr" to "Français", "de" to "Deutsch", "tr" to "Türkçe",

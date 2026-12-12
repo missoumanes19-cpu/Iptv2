@@ -14,7 +14,7 @@ object SubtitleHelper {
     private class Block(val head: String, val body: String)
 
     private const val MAX_BYTES = 8 * 1024 * 1024
-    private const val BATCH_BYTES = 1800 // fast engine takes ~4000 chars; MyMemory fallback is split smaller
+    private const val BATCH_BYTES = 900 // fast engine takes ~4000 chars; MyMemory fallback is split smaller
 
     suspend fun prepare(
         ctx: Context,
@@ -89,7 +89,11 @@ object SubtitleHelper {
             )
         }
         val f = File(dir, "translated.srt")
-        f.writeText(blocks.indices.joinToString("\n\n") { blocks[it].head + "\n" + out[it] } + "\n")
+        val content = blocks.indices.joinToString("\n\n") { blocks[it].head + "\n" + out[it] } + "\n"
+        // Safety: never hand the player an empty or broken track (that is what made the subtitle vanish).
+        val cueCount = parse(content).count { it.body.isNotBlank() }
+        require(cueCount > 0) { t("الترجمة الناتجة فارغة، لم تُطبَّق", "The translated subtitle is empty; it was not applied") }
+        f.writeText(content)
         val total = blocks.count { it.body.isNotBlank() }
         Prepared(
             f,

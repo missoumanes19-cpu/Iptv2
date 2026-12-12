@@ -3,7 +3,6 @@ package com.anes.tv.features
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.FormBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -11,6 +10,7 @@ import java.util.concurrent.TimeUnit
 /** Optional online translation via MyMemory. Avoid sending private subtitle content without consent. */
 class SubtitleTranslator(private val email: String = "") {
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+    private val fastClient = client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
 
     fun translate(text: String, source: String, target: String): String {
         require(text.isNotBlank() && text.length <= 4500) { "النص فارغ أو أطول من الحد المسموح" }
@@ -37,17 +37,16 @@ class SubtitleTranslator(private val email: String = "") {
      */
     fun translateFast(text: String, source: String, target: String): String {
         require(text.isNotBlank() && text.length <= 4500) { "النص فارغ أو أطول من الحد المسموح" }
-        val body = FormBody.Builder().add("q", text).build()
+        // Same request as the Flutter app (GET, same parameters), which is known to work.
         val url = "https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder()
             .addQueryParameter("client", "gtx")
             .addQueryParameter("sl", if (source.equals("auto", true)) "auto" else source.lowercase())
             .addQueryParameter("tl", target.lowercase())
             .addQueryParameter("dt", "t")
-            .addQueryParameter("ie", "UTF-8")
-            .addQueryParameter("oe", "UTF-8")
+            .addQueryParameter("q", text)
             .build()
-        val request = Request.Builder().url(url).post(body).header("User-Agent", "Mozilla/5.0").build()
-        client.newCall(request).execute().use { response ->
+        val request = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+        fastClient.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "فشل طلب الترجمة (${response.code})" }
             val parts: JSONArray = JSONArray(response.body?.string().orEmpty()).getJSONArray(0)
             val sb = StringBuilder()

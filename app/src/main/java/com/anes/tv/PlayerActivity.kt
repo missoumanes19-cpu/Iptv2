@@ -497,27 +497,36 @@ class PlayerActivity : ComponentActivity() {
         "Español" to "es", "Italiano" to "it", "Português" to "pt", "Русский" to "ru", "فارسی" to "fa",
     )
 
+    /** +CC: first level, two choices: translation tools or OpenSubtitles. */
     private fun showOpenSubsMenu() {
+        val translateLabel = if (liveTrOn) tr("✔ ترجمة الكتابة — إيقاف", "✔ Translate subtitles — off", "✔ Traduire les sous-titres — arrêter")
+            else tr("🌐 ترجمة الكتابة حسب الإعدادات", "🌐 Translate subtitles (per settings)", "🌐 Traduire les sous-titres (réglages)")
+        val osLabel = tr("📥 OpenSubtitles", "📥 OpenSubtitles", "📥 OpenSubtitles")
+        runCatching {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(tr("الترجمة", "Subtitles", "Sous-titres"))
+                .setItems(arrayOf(translateLabel, osLabel)) { _, i ->
+                    // "ترجمة" translates the on-screen subtitle right away, into the language set in Settings.
+                    if (i == 0) setLiveTranslate(!liveTrOn) else showOpenSubsLanguages()
+                }
+                .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
+        }.onFailure { flash(it.message ?: tr("تعذر فتح القائمة", "Cannot open the menu", "Impossible d'ouvrir le menu")) }
+    }
+
+    /** "OpenSubtitles": languages, account and smart preload. */
+    private fun showOpenSubsLanguages() {
         val accountLabel = tr("⚙ حساب OpenSubtitles", "⚙ OpenSubtitles account", "⚙ Compte OpenSubtitles")
         val smartLabel = if (store.smartSub) tr("✔ الترجمة التلقائية المُسبقة", "✔ Smart preload", "✔ Préchargement intelligent")
             else tr("○ الترجمة التلقائية المُسبقة", "○ Smart preload", "○ Préchargement intelligent")
-        val urlLabel = tr("🌐 ترجمة ترجمة من رابط (تلقائي)", "🌐 Translate subtitle from link", "🌐 Traduire un sous-titre (lien)")
-        val fileLabel = tr("📁 ترجمة ملف من الجهاز (تلقائي)", "📁 Translate subtitle file", "📁 Traduire un fichier de sous-titres")
-        val liveLabel = if (liveTrOn) tr("✔ ترجمة الترجمة الحالية (مباشر) — إيقاف", "✔ Live subtitle translation — turn off", "✔ Traduction en direct — désactiver")
-            else tr("🌐 ترجمة الترجمة الحالية للعربية (مباشر)", "🌐 Translate current subtitle (live)", "🌐 Traduire le sous-titre actuel (direct)")
-        val labels = listOf(liveLabel, urlLabel, fileLabel) + osLanguages.map { it.first } + accountLabel + smartLabel
-        val head = 3
+        val labels = osLanguages.map { it.first } + accountLabel + smartLabel
         runCatching {
             android.app.AlertDialog.Builder(this)
-                .setTitle(tr("ترجمة", "Subtitles", "Sous-titres"))
+                .setTitle(tr("ترجمة من OpenSubtitles", "Subtitles from OpenSubtitles", "Sous-titres OpenSubtitles"))
                 .setItems(labels.toTypedArray()) { _, i ->
                     when {
-                        i == 0 -> if (liveTrOn) setLiveTranslate(false) else startTranslateFlow(3)
-                        i == 1 -> startTranslateFlow(1)
-                        i == 2 -> startTranslateFlow(2)
-                        i - head == osLanguages.size -> askOpenSubsCredentials {}
-                        i - head == osLanguages.size + 1 -> { store.smartSub = !store.smartSub }
-                        else -> searchOpenSubs(osLanguages[i - head].second)
+                        i == osLanguages.size -> askOpenSubsCredentials {}
+                        i == osLanguages.size + 1 -> { store.smartSub = !store.smartSub }
+                        else -> searchOpenSubs(osLanguages[i].second)
                     }
                 }
                 .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
