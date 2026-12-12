@@ -906,7 +906,7 @@ class PlayerActivity : ComponentActivity() {
         )
         android.app.AlertDialog.Builder(this)
             .setTitle(tr("مظهر وإعدادات الترجمة", "Subtitle appearance & settings", "Style et réglages des sous-titres"))
-            .setItems(allLabels.toTypedArray()) { _, i ->
+            .setItems(allLabels) { _, i ->
                 if (i < actions.size) actions[i]() else showSubtitleOffsetDialog()
             }
             .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()

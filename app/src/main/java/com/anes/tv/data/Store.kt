@@ -58,8 +58,8 @@ class Store(context: Context) {
         set(v) { sp.edit().putString("translate_lang", v).apply() }
 
     var subtitleSize: Int
-        get() = sp.getInt("sub_size", 36)
-        set(v) { sp.edit().putInt("sub_size", v).apply() }
+        get() = sp.getInt(subtitleProfileKey("sub_size"), 36)
+        set(v) { sp.edit().putInt(subtitleProfileKey("sub_size"), v).apply() }
 
 
     /** Subtitle timing offset, isolated per active user/profile. Positive values delay subtitles. */
@@ -69,8 +69,8 @@ class Store(context: Context) {
 
     /** RGB text color */
     var subtitleColor: Int
-        get() = sp.getInt("sub_color", 0xFFFFFF)
-        set(v) { sp.edit().putInt("sub_color", v).apply() }
+        get() = sp.getInt(subtitleProfileKey("sub_color"), 0xFFFFFF)
+        set(v) { sp.edit().putInt(subtitleProfileKey("sub_color"), v).apply() }
 
     /** "github" for the built-in online server (its details are hidden), "custom" for anything the user added. */
     var serverType: String
@@ -158,6 +158,13 @@ class Store(context: Context) {
     var activeKey: String?
         get() = sp.getString("active", null)
         set(v) { sp.edit().putString("active", v).apply() }
+
+    /** Keep subtitle appearance settings isolated for each signed-in profile. */
+    private fun subtitleProfileKey(name: String): String {
+        val profile = activeKey?.takeIf { it.isNotBlank() } ?: "default"
+        val safeProfile = profile.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        return "${name}_${safeProfile}"
+    }
 
     // ---- profiles ----
     fun profiles(): List<Profile> = readObjects("profiles").mapNotNull { Profile.fromJson(it) }
