@@ -170,7 +170,7 @@ object SubtitleHelper {
         var s = raw.replace("\r\n", "\n").replace('\r', '\n').trim()
         if (s.startsWith("WEBVTT")) {
             s = s.substringAfter("\n\n", "")
-            s = Regex("(\\d{1,2}:)?(\\d{2}):(\\d{2})\.(\\d{3})").replace(s) { m ->
+            s = Regex("(\\d{1,2}:)?(\\d{2}):(\\d{2})\\.(\\d{3})").replace(s) { m ->
                 val h = m.groupValues[1].ifEmpty { "00:" }
                 "$h${m.groupValues[2]}:${m.groupValues[3]},${m.groupValues[4]}"
             }
