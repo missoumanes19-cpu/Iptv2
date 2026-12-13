@@ -184,6 +184,7 @@ class PlayerActivity : ComponentActivity() {
     private var liveTrOn by mutableStateOf(false)
     private var liveTrText by mutableStateOf<String?>(null)
     private var liveTrSrc = ""
+    private var liveErrShown = false
     private var liveTrShownAt = 0L
     private var liveTrHold: Job? = null
     private val liveTrCache = object : LinkedHashMap<String, String>(256, 0.75f, true) {
@@ -632,14 +633,16 @@ class PlayerActivity : ComponentActivity() {
             val searchOutcome = withContext(Dispatchers.IO) {
                 runCatching {
                     val client = OpenSubtitlesClient(buildHttpClient(store), store.osApiKey)
-                    if (store.osApiKey.isBlank()) client.searchLegacy(title, lang)
-                    else client.search(title, lang).ifEmpty { client.searchLegacy(title, lang) }
+                    // Official API first when a key is set; its failure must not stop the other one.
+                    val official = if (store.osApiKey.isBlank()) emptyList<OpenSubtitlesClient.Result>()
+                        else runCatching { client.search(title, lang) }.getOrDefault(emptyList())
+                    official.ifEmpty { client.searchLegacy(title, lang) }
                 }
             }
             val results = searchOutcome.getOrDefault(emptyList())
             if (results.isEmpty()) {
                 val detail = searchOutcome.exceptionOrNull()?.message
-                flash(detail ?: tr("لم يعثر OpenSubtitles على ترجمة لهذه اللغة", "OpenSubtitles found no subtitles for this language", "Aucun sous-titre trouvé pour cette langue"))
+                flash(detail ?: tr("لم يعثر OpenSubtitles على ترجمة لهذه اللغة", "OpenSubtitles found no subtitles for this language", "Aucun sous-titre trouvé pour cette langue"), 5000L)
                 return@launch
             }
             val top = results.take(15)
@@ -670,7 +673,7 @@ class PlayerActivity : ComponentActivity() {
                 val file = File(cacheDir, "opensub_${System.currentTimeMillis()}.srt").apply { writeText(srt) }
                 loadSubtitle(null, Uri.fromFile(file), false)
             } catch (e: Exception) {
-                flash(e.message ?: tr("فشل التحميل", "Download failed", "Échec du téléchargement"))
+                flash(e.message ?: tr("فشل التحميل", "Download failed", "Échec du téléchargement"), 5000L)
             }
         }
     }
@@ -819,16 +822,23 @@ class PlayerActivity : ComponentActivity() {
         if (src.isEmpty()) { holdThenClearLiveTr(); return }
         liveTrHold?.cancel()
         liveTrCache[src]?.let { showLiveTr(it); return }
+        // Show the original line at once, so the screen is never blank while the translation is pending.
+        showLiveTr(src)
         lifecycleScope.launch {
-            val out = withContext(Dispatchers.IO) {
+            val (out, err) = withContext(Dispatchers.IO) {
                 val tr = liveTranslator?.takeIf { it.target == store.translateLang }
                     ?: com.anes.tv.features.SubtitleTranslator.forTarget(this@PlayerActivity, store.translateLang).also { liveTranslator = it }
-                tr.translate(src)
+                tr.translate(src) to tr.lastError
             }
-            if (out != null && out.isNotBlank()) liveTrCache[src] = out
-            // Ignore only if a newer line already started; if the original line ended meanwhile, still show it.
+            if (out != null && out.isNotBlank()) {
+                liveTrCache[src] = out
+            } else if (err != null && !liveErrShown) {
+                liveErrShown = true
+                flash(tr("تعذّرت الترجمة الحية (${err})", "Live translation failed (${err})"))
+            }
+            // Ignore it only if live translation was turned off or a newer line already started.
             if (!liveTrOn || (liveTrSrc.isNotEmpty() && liveTrSrc != src)) return@launch
-            showLiveTr(out ?: src)
+            if (out != null && out.isNotBlank()) showLiveTr(out)
         }
     }
 
@@ -852,6 +862,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun setLiveTranslate(on: Boolean) {
         liveTrOn = on
+        if (on) liveErrShown = false
         liveTrSrc = ""
         liveTrText = null
         liveTrHold?.cancel()
@@ -1054,10 +1065,10 @@ class PlayerActivity : ComponentActivity() {
         getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
     }
 
-    private fun flash(msg: String) {
+    private fun flash(msg: String, ms: Long = 2000L) {
         notice = Privacy.stripUrls(msg)
         lifecycleScope.launch {
-            delay(2000)
+            delay(ms)
             notice = null
         }
     }

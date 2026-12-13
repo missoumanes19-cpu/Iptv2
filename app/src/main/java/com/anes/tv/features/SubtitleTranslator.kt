@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Google Translate (public web endpoint, unofficial). Mirrors the Flutter SubtitleTranslator:
+ * Google Translate (public web endpoint, unofficial). Same logic as the Flutter SubtitleTranslator:
  * batches, parallel workers, per-line fallback, and a persistent cache per target language.
  * Subtitle text is sent online.
  */
@@ -20,7 +20,11 @@ class SubtitleTranslator private constructor(val target: String, private val fil
 
     class BatchResult(val map: Map<String, String>, val failed: Int, val unique: Int)
 
-    private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+    /** Why the last request failed, for the user (e.g. "HTTP 429" or "SocketTimeoutException"). */
+    @Volatile
+    var lastError: String? = null
+        private set
+
     private val cache: MutableMap<String, String> = synchronized(LOCK) { CACHES.getOrPut(target) { load(file) } }
 
     companion object {
@@ -29,11 +33,20 @@ class SubtitleTranslator private constructor(val target: String, private val fil
         private const val SAVE_EVERY = 15
         private const val WORKERS = 4
         private const val MAX_LINES = 25
-        private const val MAX_CHARS = 1200
+        private const val MAX_CHARS = 600 // keeps the request URL short, even for non-Latin text
         private const val UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
         private val LOCK = Any()
         private val CACHES = HashMap<String, MutableMap<String, String>>()
         private val DIRTY = HashMap<String, Int>()
+
+        private val client: OkHttpClient by lazy {
+            OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+        }
+
+        // A live line stays on screen for a few seconds only: never wait longer than this for it.
+        private val fastClient: OkHttpClient by lazy {
+            client.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+        }
 
         fun forTarget(context: Context, target: String): SubtitleTranslator =
             SubtitleTranslator(target, File(context.filesDir, "sub_tr_$target.json"))
@@ -60,22 +73,24 @@ class SubtitleTranslator private constructor(val target: String, private val fil
     fun flush() {
         synchronized(LOCK) {
             if ((DIRTY[target] ?: 0) > 0) persistLocked()
+            Unit
         }
     }
 
-    /** One line. Returns null on failure (nothing is cached then). */
+    /** One line. Returns null on failure (nothing is cached then; see lastError). */
     fun translate(raw: String): String? {
         val text = clean(raw)
         if (text.isEmpty()) return null
         synchronized(LOCK) { cache[text] }?.let { return it }
-        val out = request(text)?.takeIf { it.isNotBlank() } ?: return null
+        val out = request(text, fast = true)?.takeIf { it.isNotBlank() } ?: return null
         remember(text, out)
         return out
     }
 
     /**
      * Translates many lines: cache hits first, then batches on 4 workers.
-     * A failed batch is retried line by line; lines that still fail keep their original text.
+     * A failed batch is retried once; if the service still fails, its lines keep their original text.
+     * Lines are sent one by one only when the service answers with a changed line count.
      */
     fun translateAll(
         raws: List<String>,
@@ -119,21 +134,29 @@ class SubtitleTranslator private constructor(val target: String, private val fil
                     val i = next.getAndIncrement()
                     if (i >= batches.size) return@Thread
                     val b = batches[i]
-                    val res = requestBatch(b)
-                    if (res != null) {
-                        b.forEachIndexed { k, line ->
-                            results[line] = res[k]
-                            remember(line, res[k])
+                    val joined = requestJoined(b)
+                    val parts = joined?.trimEnd()?.split("\n")?.map { it.trim() }
+                    when {
+                        parts != null && parts.size == b.size -> b.forEachIndexed { k, line ->
+                            results[line] = parts[k]
+                            remember(line, parts[k])
                         }
-                    } else {
-                        for (line in b) {
-                            if (isCancelled()) return@Thread
-                            val t = translate(line)
-                            if (t == null) {
-                                failed.incrementAndGet()
-                                results[line] = line
-                            } else {
-                                results[line] = t
+                        // The service failed: do not send every line again, that only adds to the rate limit.
+                        joined == null -> b.forEach { line ->
+                            failed.incrementAndGet()
+                            results[line] = line
+                        }
+                        // The line count changed: translate the lines one by one.
+                        else -> {
+                            for (line in b) {
+                                if (isCancelled()) return@Thread
+                                val t = translate(line)
+                                if (t == null) {
+                                    failed.incrementAndGet()
+                                    results[line] = line
+                                } else {
+                                    results[line] = t
+                                }
                             }
                         }
                     }
@@ -155,6 +178,7 @@ class SubtitleTranslator private constructor(val target: String, private val fil
             val d = (DIRTY[target] ?: 0) + 1
             DIRTY[target] = d
             if (d >= SAVE_EVERY) persistLocked()
+            Unit
         }
     }
 
@@ -174,14 +198,17 @@ class SubtitleTranslator private constructor(val target: String, private val fil
         }
     }
 
-    private fun requestBatch(lines: List<String>): List<String>? {
-        val joined = request(lines.joinToString("\n")) ?: return null
-        val parts = joined.trimEnd().split("\n")
-        if (parts.size != lines.size) return null // count changed: translate line by line
-        return parts.map { it.trim() }
+    /** Joined reply of one batch (null if the service failed twice). */
+    private fun requestJoined(lines: List<String>): String? {
+        val joined = lines.joinToString("\n")
+        return request(joined, fast = false) ?: run {
+            Thread.sleep(1500) // one retry: rate limits are often temporary
+            request(joined, fast = false)
+        }
     }
 
-    private fun request(text: String): String? = try {
+    private fun request(text: String, fast: Boolean): String? {
+        lastError = null
         val url = "https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder()
             .addQueryParameter("client", "gtx")
             .addQueryParameter("sl", "auto")
@@ -190,18 +217,30 @@ class SubtitleTranslator private constructor(val target: String, private val fil
             .addQueryParameter("q", text)
             .build()
         val req = Request.Builder().url(url).header("User-Agent", UA).build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) null else {
-                val segs = JSONArray(resp.body?.string().orEmpty()).getJSONArray(0)
-                val sb = StringBuilder()
-                for (i in 0 until segs.length()) {
-                    val seg = segs.optJSONArray(i)
-                    if (seg != null && seg.length() > 0) sb.append(seg.optString(0))
+        return try {
+            (if (fast) fastClient else client).newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    lastError = "HTTP ${resp.code}"
+                    null
+                } else {
+                    val segs = JSONArray(resp.body?.string().orEmpty()).getJSONArray(0)
+                    val sb = StringBuilder()
+                    for (i in 0 until segs.length()) {
+                        val seg = segs.optJSONArray(i)
+                        if (seg != null && seg.length() > 0) sb.append(seg.optString(0))
+                    }
+                    val s = sb.toString()
+                    if (s.isBlank()) {
+                        lastError = "empty response"
+                        null
+                    } else {
+                        s
+                    }
                 }
-                sb.toString()
             }
+        } catch (e: Exception) {
+            lastError = e.javaClass.simpleName
+            null
         }
-    } catch (_: Exception) {
-        null
     }
 }

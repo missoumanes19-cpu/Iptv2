@@ -75,7 +75,11 @@ object SubtitleHelper {
             onProgress = { p -> onStatus(t("جارٍ الترجمة… ", "Translating… ") + (p * 100).toInt() + "%") },
         )
         if (res.unique > 0 && res.failed >= res.unique) {
-            throw IllegalStateException(t("فشلت ترجمة غوغل. تحقق من الإنترنت ثم حاول بعد قليل.", "Google translation failed. Check your connection and try again shortly."))
+            // Nothing could be translated: keep the original so subtitles still show, and say why.
+            val reason = translator.lastError ?: "unknown"
+            val orig = File(dir, "original_${System.currentTimeMillis()}.srt")
+            orig.writeText(text)
+            return@withContext Prepared(orig, t("تعذّرت الترجمة ($reason)، عُرضت الأصلية", "Translation failed ($reason); showing the original"))
         }
         val content = blocks.joinToString("\n\n") { b ->
             val c = SubtitleTranslator.clean(b.body)

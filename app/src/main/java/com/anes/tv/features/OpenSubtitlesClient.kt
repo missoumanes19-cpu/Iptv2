@@ -9,7 +9,10 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 /** Minimal client for the OpenSubtitles REST API (v1). Needs an API key and a free account for downloads. */
-class OpenSubtitlesClient(private val http: OkHttpClient, private val apiKey: String) {
+class OpenSubtitlesClient(client: OkHttpClient, private val apiKey: String) {
+
+    // Own copy without the app-wide interceptor: it replaces the User-Agent, and these servers need theirs.
+    private val http: OkHttpClient = client.newBuilder().apply { interceptors().clear() }.build()
 
     /** [link] is set for results from the legacy endpoint (no account needed); otherwise use [fileId]. */
     data class Result(val fileId: Long, val language: String, val release: String, val downloads: Int, val link: String? = null)
