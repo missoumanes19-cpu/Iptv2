@@ -1,5 +1,6 @@
 package com.anes.tv.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,6 +67,7 @@ fun TvCard(
     shape: Shape = uiCardShape(),
     selected: Boolean = false,
     background: Color? = null,
+    minHeight: Dp? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -80,18 +82,12 @@ fun TvCard(
     }
     val ring = if (background != null) Color.White else Accent
     val focusWidth = LocalResponsiveMetrics.current.focusRing
-    val styleOverlay = when (LocalUiStyle.current) {
-        "classic" -> Color.Black.copy(alpha = .035f)
-        "minimal" -> Color.Transparent
-        "modern" -> Accent.copy(alpha = .055f)
-        "launcher" -> Accent.copy(alpha = .10f)
-        else -> Color.Transparent
-    }
+    val styleOverlay = Color.Black.copy(alpha = .035f)
     Box(
         modifier = modifier
             .defaultMinSize(
                 minWidth = LocalResponsiveMetrics.current.minTouchTarget,
-                minHeight = LocalResponsiveMetrics.current.minTouchTarget,
+                minHeight = minHeight ?: LocalResponsiveMetrics.current.minTouchTarget,
             )
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)

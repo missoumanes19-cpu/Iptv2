@@ -126,7 +126,7 @@ class OpenSubtitlesClient(client: OkHttpClient, private val apiKey: String) {
         /** UTF-8 when valid, otherwise Windows-1256 (common for Arabic subtitles). */
         fun decodeBytes(b: ByteArray): String = try {
             Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(b)).toString().removePrefix("\uFEFF")
-        } catch (_: Exception) {
+        } catch (ignored: Exception) {
             String(b, java.nio.charset.Charset.forName("windows-1256"))
         }
     }

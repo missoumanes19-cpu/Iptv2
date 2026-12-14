@@ -13,14 +13,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
-val LocalUiStyle = staticCompositionLocalOf { "cinematic" }
+val LocalUiStyle = staticCompositionLocalOf { "classic" }
 val LocalIsTv = staticCompositionLocalOf { false }
 
 @Composable
 fun uiPanelShape() = skinShape()
 
 @Composable
-fun AnesTheme(paletteId: String = "purple", uiStyle: String = "cinematic", content: @Composable () -> Unit) {
+fun AnesTheme(paletteId: String = "purple", uiStyle: String = "classic", content: @Composable () -> Unit) {
     val p = paletteById(paletteId)
     val light = paletteId == "light" || p.bg.luminance() > 0.5f
     val scheme = if (light) lightColorScheme(

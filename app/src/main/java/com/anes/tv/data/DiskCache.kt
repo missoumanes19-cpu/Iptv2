@@ -23,7 +23,7 @@ class DiskCache(private val dir: File, private val ttlMs: Long = 6 * 3600_000L) 
     fun put(key: String, text: String) {
         try {
             GZIPOutputStream(file(key).outputStream().buffered()).bufferedWriter().use { it.write(text) }
-        } catch (_: Exception) {
+        } catch (ignored: Exception) {
         }
     }
 

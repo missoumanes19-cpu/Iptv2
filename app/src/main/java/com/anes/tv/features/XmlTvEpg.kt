@@ -45,7 +45,7 @@ object XmlTvEpg {
         for (pattern in formats) try {
             val f = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false; timeZone = TimeZone.getTimeZone("UTC") }
             return f.parse(raw.trim())?.time?.div(1000L) ?: 0L
-        } catch (_: Exception) { }
+        } catch (ignored: Exception) { }
         return 0L
     }
 }

@@ -21,7 +21,7 @@ object ScreenDesigns {
     )
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("anes_screen_designs", Context.MODE_PRIVATE)
     fun palette(context: Context, screen: String, fallback: String): String = prefs(context).getString("${screen}_palette", fallback) ?: fallback
-    fun style(context: Context, screen: String, fallback: String): String = prefs(context).getString("${screen}_style", fallback) ?: fallback
+    fun style(context: Context, screen: String, fallback: String): String = "classic"
     fun save(context: Context, screen: String, palette: String, style: String) {
         prefs(context).edit().putString("${screen}_palette", palette).putString("${screen}_style", style).apply()
     }

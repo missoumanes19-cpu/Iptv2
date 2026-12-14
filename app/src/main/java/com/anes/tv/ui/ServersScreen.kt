@@ -135,7 +135,7 @@ fun ServersScreen(
                 SrvPage.SAVED -> SavedPage(
                     profiles = profiles,
                     activeKey = active?.key,
-                    onPick = { p -> vm.activate(p); onConnected() },
+                    onPick = { p -> vm.requestActivate(p, onConnected) },
                     onDelete = { toDelete = it },
                 )
             }
@@ -352,7 +352,7 @@ private fun OnlinePage(
     ) {
         profiles.forEachIndexed { i, p ->
             val selected = p.key == active?.key
-            TvCard({ vm.activate(p) }, shape = RoundedCornerShape(12.dp), selected = selected) {
+            TvCard({ vm.requestActivate(p) }, shape = RoundedCornerShape(12.dp), selected = selected) {
                 Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (selected) {
                         SkinIcon(Icons.Default.Check, null, Modifier.size(18.dp))

@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.anes.tv.features.CrashLog.install(this)
         val settings = Store(this)
         com.anes.tv.features.DownloadQueue.init(applicationContext, com.anes.tv.data.buildHttpClient(settings), settings)
         requestNeededPermissions()

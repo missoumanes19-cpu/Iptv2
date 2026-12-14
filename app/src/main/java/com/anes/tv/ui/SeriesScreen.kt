@@ -64,7 +64,7 @@ import com.anes.tv.features.DownloadQueue
 
 /**
  * Series page. The whole page is one scrollable list (header, seasons and episodes), so the episodes
- * are never pushed below the visible area. Each interface style has its own arrangement of the same content.
+ * are never pushed below the visible area.
  */
 @Composable
 fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, Int) -> Unit) {
@@ -73,7 +73,6 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
     val s = state ?: return
     val context = LocalContext.current
     val isFav = favorites.any { it.favKey == s.series.favKey }
-    val style = LocalUiStyle.current
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s.series.name, onBack)
@@ -110,12 +109,7 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
                 val toggleEp: (Channel) -> Unit = { ep -> vm.toggleFavorite(ep) }
 
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                when (style) {
-                    "wall" -> SeriesWall(s.series.name, s.series.logo, isFav, onFav, seasons, season, onPick, eps, isEpFav, toggleEp, onPlay, onDownload)
-                    "guide" -> SeriesGuide(s.series.name, s.series.logo, isFav, onFav, seasons, season, onPick, eps, isEpFav, toggleEp, onPlay, onDownload)
-                    "console" -> SeriesConsole(s.series.name, s.series.logo, isFav, onFav, seasons, season, onPick, eps, isEpFav, toggleEp, onPlay, onDownload)
-                    else -> SeriesList(s.series.name, s.series.logo, isFav, onFav, seasons, season, onPick, eps, isEpFav, toggleEp, onPlay, onDownload)
-                }
+                SeriesList(s.series.name, s.series.logo, isFav, onFav, seasons, season, onPick, eps, isEpFav, toggleEp, onPlay, onDownload)
                 }
             }
         }
@@ -175,149 +169,6 @@ private fun SeriesList(
                     SkinIcon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
                 }
             }
-        }
-    }
-}
-
-/** "wall": poster header and season chips, then episode tiles with a still image in a grid. */
-@Composable
-private fun SeriesWall(
-    name: String, logo: String, fav: Boolean, onFav: () -> Unit,
-    seasons: List<String>, season: String, onPick: (String) -> Unit,
-    eps: List<Channel>, isEpFav: (Channel) -> Boolean, toggleEp: (Channel) -> Unit,
-    onPlay: (List<Channel>, Int) -> Unit, onDownload: (Channel) -> Unit,
-) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = responsiveDp(190.dp, 230.dp, 300.dp, 340.dp)),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) { SeriesHeader(name, logo, fav, onFav) }
-        item(span = { GridItemSpan(maxLineSpan) }) { SeasonChips(seasons, season, onPick) }
-        gridItemsIndexed(eps) { i, ep ->
-            TvCard({ onPlay(eps, i) }, shape = RoundedCornerShape(16.dp), onLongClick = { toggleEp(ep) }) {
-                Column {
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFF171D28))) {
-                        RemoteImage(ep.logo, Modifier.fillMaxSize(), ContentScale.Crop, kindIcon(Kind.VOD))
-                        Box(
-                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(60.dp)
-                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000)))),
-                        )
-                        Text(
-                            "${i + 1}", Modifier.align(Alignment.TopStart).padding(8.dp),
-                            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                        )
-                        if (isEpFav(ep)) {
-                            SkinIcon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(8.dp).size(18.dp), tint = Gold)
-                        }
-                        Box(
-                            Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(CircleShape)
-                                .background(Color(0xCC111111)).clickable { onDownload(ep) }.padding(7.dp),
-                        ) { SkinIcon(Icons.Default.Download, "تنزيل", Modifier.size(16.dp), tint = Color.White) }
-                    }
-                    Text(
-                        ep.name, Modifier.fillMaxWidth().padding(10.dp),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** "guide": numbered episode rows; the seasons are a vertical list of labels above them. */
-@Composable
-private fun SeriesGuide(
-    name: String, logo: String, fav: Boolean, onFav: () -> Unit,
-    seasons: List<String>, season: String, onPick: (String) -> Unit,
-    eps: List<Channel>, isEpFav: (Channel) -> Boolean, toggleEp: (Channel) -> Unit,
-    onPlay: (List<Channel>, Int) -> Unit, onDownload: (Channel) -> Unit,
-) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { SeriesHeader(name, logo, fav, onFav) }
-        item { SeasonChips(seasons, season, onPick) }
-        itemsIndexed(eps) { i, ep ->
-            TvCard(
-                { onPlay(eps, i) },
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 64.dp),
-                shape = RoundedCornerShape(8.dp),
-                onLongClick = { toggleEp(ep) },
-            ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${i + 1}", Modifier.width(40.dp),
-                        fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0x99FFFFFF), maxLines = 1,
-                    )
-                    Text(ep.name, Modifier.weight(1f), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (isEpFav(ep)) SkinIcon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
-                    IconButton(onClick = { onDownload(ep) }) {
-                        SkinIcon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** "console": seasons and the show on the left, episodes on the right. */
-@Composable
-private fun SeriesConsole(
-    name: String, logo: String, fav: Boolean, onFav: () -> Unit,
-    seasons: List<String>, season: String, onPick: (String) -> Unit,
-    eps: List<Channel>, isEpFav: (Channel) -> Boolean, toggleEp: (Channel) -> Unit,
-    onPlay: (List<Channel>, Int) -> Unit, onDownload: (Channel) -> Unit,
-) {
-    Row(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.width(responsiveDp(260.dp, 300.dp, 380.dp, 420.dp)).fillMaxHeight(),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item { SeriesHeader(name, logo, fav, onFav) }
-            items(seasons) { label ->
-                TvCard(
-                    { onPick(label) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp),
-                    shape = RoundedCornerShape(14.dp), selected = label == season,
-                ) {
-                    Text(label, Modifier.padding(horizontal = 16.dp).fillMaxSize(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (label == season) FontWeight.Bold else FontWeight.Normal, color = if (label == season) Gold else Color.Unspecified)
-                }
-            }
-        }
-        Box(Modifier.width(2.dp).fillMaxHeight().background(Color(0x3DFFFFFF)))
-        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(eps) { i, ep ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        CompactEpisode(ep, i, isEpFav(ep), { onPlay(eps, i) }, { toggleEp(ep) })
-                    }
-                    IconButton(onClick = { onDownload(ep) }) {
-                        SkinIcon(Icons.Default.Download, contentDescription = "تنزيل الحلقة", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Compact episode row: small still on the left, name and number on the right. */
-@Composable
-private fun CompactEpisode(ep: Channel, index: Int, fav: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    TvCard(onClick, Modifier.fillMaxWidth().height(72.dp), shape = RoundedCornerShape(12.dp), onLongClick = onLongClick) {
-        Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RemoteImage(
-                ep.logo,
-                Modifier.size(width = 102.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF171D28)),
-                ContentScale.Crop, kindIcon(Kind.VOD),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(ep.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text("الحلقة ${index + 1}", fontSize = 12.sp, color = Color(0xB3FFFFFF))
-            }
-            if (fav) SkinIcon(Icons.Default.Star, null, Modifier.size(18.dp), tint = Gold)
         }
     }
 }

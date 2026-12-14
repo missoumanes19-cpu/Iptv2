@@ -53,37 +53,11 @@ fun DesignSettingsScreen(onBack: () -> Unit, fallbackPalette: String, fallbackSt
                     }
                 }
                 HorizontalDivider()
-                Text(if (ar) "طابع الواجهة" else "Layout personality", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    allSkins.forEach { sk ->
-                        FilterChip(
-                            selected = style == sk.id,
-                            onClick = { style = sk.id; palette = sk.palette; ScreenDesigns.save(context, screen, sk.palette, sk.id) },
-                            label = { Text(if (ar) sk.ar else sk.en) },
-                        )
-                    }
-                }
-                CompositionLocalProvider(LocalUiStyle provides style) {
-                    Row(
-                        Modifier.fillMaxWidth().clip(skinShape()).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        listOf(Icons.Default.Home, Icons.Default.LiveTv, Icons.Default.Movie, Icons.Default.Radio, Icons.Default.Search, Icons.Default.Settings)
-                            .forEach { SkinIcon(it, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary) }
-                    }
-                }
-                Text(
-                    if (ar) "كل طابع له ألوانه وأيقونات وخط وأشكال خاصة به. يمكنك بعدها تغيير الألوان وحدها."
-                    else "Each style ships its own colors, icons, font and shapes. You can still change the colors afterwards.",
-                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { ScreenDesigns.save(context, screen, palette, style) }) { Text(if (ar) "حفظ" else "Save") }
                     OutlinedButton(onClick = { ScreenDesigns.reset(context, screen); palette = fallbackPalette; style = fallbackStyle }) { Text(if (ar) "إعادة الافتراضي" else "Reset") }
                 }
             }
         }
-        Text(if (ar) "المعاينة تتبع ألوان وطابع الواجهة المختارة، ولا تغيّر إعدادات الواجهات الأخرى." else "The selected screen keeps its own colors and layout preset; other screens are unaffected.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

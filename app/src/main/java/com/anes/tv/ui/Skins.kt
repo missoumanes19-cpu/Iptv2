@@ -249,18 +249,7 @@ class Skin(
 )
 
 val allSkins: List<Skin> = listOf(
-    Skin("cinematic", "سينمائي", "Cinematic", "red", IconFamily.Filled, 12.dp),
-    Skin("modern", "حديث", "Modern", "purple", IconFamily.Rounded, 22.dp, heading = FontWeight.SemiBold),
     Skin("classic", "كلاسيكي", "Classic", "gold", IconFamily.Sharp, 4.dp, border = 1.dp, font = FontFamily.Serif),
-    Skin("minimal", "بسيط", "Minimal", "slate", IconFamily.Outlined, 3.dp, border = 1.dp, font = FontFamily.SansSerif, heading = FontWeight.Normal),
-    Skin("launcher", "تلفزيوني", "TV launcher", "blue", IconFamily.Rounded, 16.dp),
-    Skin("wall", "جدار الملصقات", "Poster wall", "indigo", IconFamily.Filled, 18.dp),
-    Skin("guide", "دليل البرامج", "Program guide", "teal", IconFamily.Outlined, 8.dp, border = 1.dp, font = FontFamily.SansSerif, heading = FontWeight.Medium),
-    Skin("console", "لوحة التحكم", "Console", "green", IconFamily.Sharp, 14.dp, border = 2.dp, font = FontFamily.Monospace),
-    Skin("carousel", "عرض متحرك", "Carousel", "orange", IconFamily.Rounded, 20.dp, heading = FontWeight.SemiBold),
-    Skin("circles", "أيقونات دائرية", "Circles", "pink", IconFamily.Filled, 28.dp, pill = true),
-    Skin("sidebar", "قائمة جانبية", "Sidebar", "emerald", IconFamily.Outlined, 10.dp, border = 1.dp, heading = FontWeight.Medium),
-    Skin("glass", "زجاجي", "Glass", "glass", IconFamily.Outlined, 22.dp, border = 1.dp, heading = FontWeight.Normal),
 )
 
 fun skinOf(id: String): Skin = allSkins.firstOrNull { it.id == id } ?: allSkins.first()

@@ -38,6 +38,13 @@ fun AnesApp(vm: MainViewModel) {
     fun push(d: Dest) { stack.add(d) }
     fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
+    // A PIN-protected server asks for its PIN before it opens; the dialog can appear over any screen.
+    val pinReq by vm.pinRequest.collectAsStateWithLifecycle()
+    if (pinReq != null) {
+        PinDialog(onSubmit = { vm.submitPin(it) }, onDismiss = { vm.cancelPin() })
+    }
+    CrashReportDialog()
+
     BackHandler(enabled = stack.size > 1) {
         if (dest == Dest.SERIES) vm.closeSeries()
         pop()

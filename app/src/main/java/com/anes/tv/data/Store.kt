@@ -145,10 +145,10 @@ class Store(context: Context) {
         get() = sp.getString("palette", "red") ?: "red"
         set(v) { sp.edit().putString("palette", v).apply() }
 
-    /** Global UI layout preset: cinematic | modern | classic | minimal. */
+    /** The only interface style left: classic. */
     var uiStyle: String
-        get() = sp.getString("ui_style", "cinematic") ?: "cinematic"
-        set(v) { sp.edit().putString("ui_style", v).apply() }
+        get() = "classic"
+        set(v) {}
 
     var activeKey: String?
         get() = sp.getString("active", null)
@@ -173,6 +173,13 @@ class Store(context: Context) {
     fun deleteProfile(p: Profile) {
         writeObjects("profiles", profiles().filter { it.key != p.key }.map { it.toJson() })
         if (activeKey == p.key) activeKey = null
+    }
+
+    // ---- servers that came from a remote JSON, per source ("online" or "raw") ----
+    fun remoteKeys(source: String): Set<String> = sp.getStringSet("remote_keys_$source", emptySet()) ?: emptySet()
+
+    fun setRemoteKeys(source: String, keys: Set<String>) {
+        sp.edit().putStringSet("remote_keys_$source", keys).apply()
     }
 
     // ---- favorites ----

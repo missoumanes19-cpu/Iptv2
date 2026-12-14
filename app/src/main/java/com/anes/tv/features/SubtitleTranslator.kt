@@ -64,7 +64,7 @@ class SubtitleTranslator private constructor(val target: String, private val fil
                     val obj = JSONObject(file.readText())
                     obj.keys().forEach { k -> map[k] = obj.optString(k) }
                 }
-            } catch (_: Exception) {
+            } catch (ignored: Exception) {
             }
             return map
         }
@@ -130,6 +130,7 @@ class SubtitleTranslator private constructor(val target: String, private val fil
         val next = AtomicInteger(0)
         val workers = List(WORKERS) {
             Thread {
+                try {
                 while (!isCancelled()) {
                     val i = next.getAndIncrement()
                     if (i >= batches.size) return@Thread
@@ -163,10 +164,13 @@ class SubtitleTranslator private constructor(val target: String, private val fil
                     val done = doneCount.addAndGet(b.size)
                     onProgress(if (total == 0) 1.0 else done.toDouble() / total)
                 }
+                } catch (ignored: Throwable) {
+                    // a worker must never die with an uncaught exception: unfinished lines keep their text
+                }
             }
         }
         workers.forEach { it.start() }
-        workers.forEach { it.join() }
+        workers.forEach { t -> runCatching { t.join() } }
         flush()
         out.putAll(results)
         return BatchResult(out, failed.get(), seen.size)
@@ -194,7 +198,7 @@ class SubtitleTranslator private constructor(val target: String, private val fil
             val tmp = File(f.path + ".tmp")
             tmp.writeText(JSONObject(cache as Map<*, *>).toString())
             tmp.renameTo(f)
-        } catch (_: Exception) {
+        } catch (ignored: Exception) {
         }
     }
 

@@ -124,7 +124,7 @@ object DownloadQueue {
         current = scope.launch {
             try {
                 download(next.id)
-            } catch (_: CancellationException) {
+            } catch (ignored: CancellationException) {
                 // paused or deleted by the user: keep the partial file and move on
             } catch (e: Exception) {
                 fail(next.id, e.message)

@@ -239,7 +239,6 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     val paletteId by vm.palette.collectAsStateWithLifecycle()
     var customAccent by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(1) ?: "8B5CF6") }
     var customBackground by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(2) ?: "10131A") }
-    val uiStyle by vm.uiStyle.collectAsStateWithLifecycle()
 
     val ar = lang == "ar"
     fun t(a: String, e: String) = if (ar) a else e
@@ -287,27 +286,6 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                     } else vm.message.value = t("أدخل 6 رموز HEX لكل لون", "Enter 6 HEX digits for each color")
                 },
             ) { Text(t("تطبيق وحفظ الثيم", "Apply and save theme")) }
-        }
-    }
-    val styleCard: @Composable () -> Unit = {
-        SettingCard(t("شكل الواجهات", "Interface style"), Icons.Default.Tune) {
-            Label(t("يؤثر في شكل البطاقات والقوائم في التطبيق", "Changes card and list styling throughout the app"))
-            Chips(
-                listOf(
-                    "cinematic" to t("سينمائي", "Cinematic"),
-                    "launcher" to t("مشغّل", "Launcher"),
-                    "modern" to t("حديث", "Modern"),
-                    "classic" to t("كلاسيكي", "Classic"),
-                    "minimal" to t("بسيط", "Minimal"),
-                    "wall" to t("جدار الملصقات", "Poster wall"),
-                    "guide" to t("دليل البرامج", "Program guide"),
-                    "console" to t("لوحة التحكم", "Console"),
-                    "carousel" to t("عرض متحرك", "Carousel"),
-                    "circles" to t("أيقونات دائرية", "Round icons"),
-                    "sidebar" to t("قائمة جانبية", "Side menu"),
-                    "glass" to t("زجاجي", "Glass"),
-                ), uiStyle,
-            ) { vm.setUiStyle(it) }
         }
     }
     val defaultPlayerCard: @Composable () -> Unit = {
@@ -458,7 +436,6 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 Triple("hub", t("الرئيسية", "Overview"), Icons.Default.Home),
                 Triple("language", t("اللغة", "Language"), Icons.Default.Language),
                 Triple("colors", t("ألوان التطبيق", "App colors"), Icons.Default.Palette),
-                Triple("layout", t("شكل الواجهات", "Interface style"), Icons.Default.Tune),
                 Triple("default", t("المشغّل الافتراضي", "Default player"), Icons.Default.SmartDisplay),
                 Triple("player", t("إعدادات المشغّل", "Player settings"), Icons.Default.Tune),
                 Triple("performance", t("الأداء", "Performance"), Icons.Default.Speed),
@@ -494,7 +471,6 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             val selectedContent: @Composable () -> Unit = when (selectedSection) {
                 "hub" -> hubCard
                 "colors" -> colorsCard
-                "layout" -> styleCard
                 "default" -> defaultPlayerCard
                 "player" -> playerCard
                 "performance" -> performanceCard

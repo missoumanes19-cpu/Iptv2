@@ -33,14 +33,15 @@ object RemoteServerConfig {
             val host = item.optString("host").trim()
             val user = item.optString("username").trim()
             val pass = item.optString("password")
+            val pin = item.optString("pin").trim()
             val m3u = item.optString("m3u_url").trim()
             if (host.isNotBlank() && user.isNotBlank() && pass.isNotBlank()) {
                 val normalizedHost = host.trimEnd('/')
                 if (normalizedHost.toHttpUrlOrNull() != null) {
-                    result += Profile(ProfileType.XTREAM, name, host = normalizedHost, user = user, pass = pass)
+                    result += Profile(ProfileType.XTREAM, name, host = normalizedHost, user = user, pass = pass, pin = pin)
                 }
             } else if (m3u.isNotBlank() && (m3u.startsWith("https://") || m3u.startsWith("http://"))) {
-                result += Profile(ProfileType.M3U_URL, name, url = m3u)
+                result += Profile(ProfileType.M3U_URL, name, url = m3u, pin = pin)
             }
         }
         if (result.isEmpty()) throw MessageError("لم يتم العثور على سيرفرات صالحة داخل الملف")

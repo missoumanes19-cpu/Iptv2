@@ -7,13 +7,18 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Smart preload: finds an English subtitle (then one in the user's language), translates it
- * in the background, and keeps the result in a local cache. Mirrors the Flutter SmartSubtitlePreloader.
+ * Smart subtitles: finds an English subtitle (then one in the user's language), translates it,
+ * and keeps the result in a local cache. Mirrors the Flutter SmartSubtitlePreloader.
  */
 object SmartSubtitles {
     private const val MAX_FILES = 150
     private const val TIMEOUT_MS = 4 * 60_000L
     private val running = ConcurrentHashMap.newKeySet<String>()
+
+    /** Why the last call returned nothing, for the user (no subtitle found, OpenSubtitles error, ...). */
+    @Volatile
+    var lastReason: String? = null
+        private set
 
     private data class Block(val head: String, val text: String)
 
@@ -22,7 +27,8 @@ object SmartSubtitles {
         raw.replace(Regex("\\[.*?]|\\|[^|]*\\||\\(\\d{4}\\)"), " ").replace(Regex("\\s+"), " ").trim()
 
     /**
-     * Returns the path of a subtitle file, or null. Blocking: call it from a background thread.
+     * Returns the path of a subtitle file, or null (then [lastReason] says why).
+     * Blocking: call it from a background thread.
      * A complete translation is cached; a partial one (more than 10% of lines failed) is returned
      * for this session only and is retried next time.
      */
@@ -34,10 +40,17 @@ object SmartSubtitles {
         target: String,
         isCancelled: () -> Boolean,
     ): String? {
+        lastReason = null
         val title = cleanTitle(rawTitle)
-        if (title.isEmpty()) return null
+        if (title.isEmpty()) {
+            lastReason = "عنوان غير صالح للبحث"
+            return null
+        }
         val key = md5("${title.lowercase()}|$target")
-        if (!running.add(key)) return null
+        if (!running.add(key)) {
+            lastReason = "الترجمة قيد التحضير بالفعل"
+            return null
+        }
         try {
             val dir = File(context.filesDir, "anes_smart_subtitles").apply { mkdirs() }
             val cached = File(dir, "$key.srt")
@@ -53,9 +66,16 @@ object SmartSubtitles {
                 sourceLang = target
                 source = findSub(http, store, title, target)
             }
-            if (isCancelled() || source == null) return null
+            if (source == null) {
+                lastReason = lastReason ?: "لم نجد ترجمة لهذا العنوان على OpenSubtitles"
+                return null
+            }
+            if (isCancelled()) return null
             val blocks = parseBlocks(source)
-            if (blocks.isEmpty()) return null
+            if (blocks.isEmpty()) {
+                lastReason = "ملف الترجمة الذي وُجد لا يحتوي أسطراً صالحة"
+                return null
+            }
 
             val deadline = System.currentTimeMillis() + TIMEOUT_MS
             val cancelled = { isCancelled() || System.currentTimeMillis() > deadline }
@@ -64,7 +84,10 @@ object SmartSubtitles {
             if (sourceLang != target) {
                 val translator = SubtitleTranslator.forTarget(context, target)
                 val res = translator.translateAll(blocks.map { it.text }, isCancelled = cancelled)
-                if (cancelled()) return null
+                if (cancelled()) {
+                    lastReason = "انتهت مهلة الترجمة قبل اكتمالها"
+                    return null
+                }
                 complete = res.unique == 0 || res.failed <= res.unique * 0.1
                 outputs = blocks.map { b ->
                     val c = SubtitleTranslator.clean(b.text)
@@ -78,10 +101,14 @@ object SmartSubtitles {
             val tmp = File(dir, "$key.tmp")
             tmp.writeText(outputs.joinToString("\n\n") + "\n")
             out.delete()
-            if (!tmp.renameTo(out)) return null
+            if (!tmp.renameTo(out)) {
+                lastReason = "تعذّر حفظ ملف الترجمة"
+                return null
+            }
             prune(dir)
             return out.path
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            lastReason = e.message ?: e.javaClass.simpleName
             return null
         } finally {
             running.remove(key)
@@ -90,12 +117,28 @@ object SmartSubtitles {
 
     private fun findSub(http: OkHttpClient, store: Store, title: String, lang: String): String? {
         val client = OpenSubtitlesClient(http, store.osApiKey)
-        val list = if (store.osApiKey.isBlank()) runCatching { client.searchLegacy(title, lang) }.getOrDefault(emptyList())
-        else runCatching { client.search(title, lang) }.getOrDefault(emptyList())
-            .ifEmpty { runCatching { client.searchLegacy(title, lang) }.getOrDefault(emptyList()) }
+        // The official API first when a key is set; if it fails, the older service is tried.
+        val official = if (store.osApiKey.isBlank()) emptyList<OpenSubtitlesClient.Result>()
+            else runCatching { client.search(title, lang) }.getOrDefault(emptyList())
+        val list = try {
+            official.ifEmpty { client.searchLegacy(title, lang) }
+        } catch (e: Exception) {
+            lastReason = "OpenSubtitles: ${e.message ?: e.javaClass.simpleName}"
+            return null
+        }
         val raw = list.asSequence().take(8).mapNotNull { r ->
-            runCatching { r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass) }.getOrNull()
-        }.firstOrNull { OpenSubtitlesClient.isUsable(it) } ?: return null
+            runCatching {
+                r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass)
+            }.getOrNull()
+        }.firstOrNull { OpenSubtitlesClient.isUsable(it) }
+        if (raw == null) {
+            lastReason = if (list.isEmpty()) {
+                "لا توجد نتائج لهذا العنوان على OpenSubtitles"
+            } else {
+                "لم نجد ملف ترجمة صالحاً بين ${list.size} نتيجة"
+            }
+            return null
+        }
         return raw.replace("\r\n", "\n")
     }
 

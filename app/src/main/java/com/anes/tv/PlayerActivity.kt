@@ -185,6 +185,7 @@ class PlayerActivity : ComponentActivity() {
     private var liveTrText by mutableStateOf<String?>(null)
     private var liveTrSrc = ""
     private var liveErrShown = false
+    private var bitmapWarned = false
     private var liveTrShownAt = 0L
     private var liveTrHold: Job? = null
     private val liveTrCache = object : LinkedHashMap<String, String>(256, 0.75f, true) {
@@ -230,6 +231,7 @@ class PlayerActivity : ComponentActivity() {
         queue = PlaybackQueue.items
         startSubs = PlaybackQueue.pendingSubtitles
         PlaybackQueue.pendingSubtitles = emptyList()
+        if (queue.isEmpty() && savedInstanceState != null) restoreFrom(savedInstanceState)
         if (queue.isEmpty()) {
             finish()
             return
@@ -328,7 +330,14 @@ class PlayerActivity : ComponentActivity() {
         override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
 
         override fun onCues(cueGroup: CueGroup) {
-            if (liveTrOn) onLiveSubText(cueGroup.cues.joinToString(" ") { it.text?.toString().orEmpty() })
+            if (liveTrOn) {
+                // Picture subtitles (PGS, VobSub) have no text to translate: say so instead of showing nothing.
+                if (!bitmapWarned && cueGroup.cues.isNotEmpty() && cueGroup.cues.all { it.bitmap != null && it.text == null }) {
+                    bitmapWarned = true
+                    flash(tr("هذه الترجمة مصوّرة ولا يمكن ترجمة نصها، اختر ترجمة نصية", "This subtitle is an image track: its text cannot be translated", "Ce sous-titre est une image : choisissez une piste texte"), 6000L)
+                }
+                onLiveSubText(cueGroup.cues.joinToString(" ") { it.text?.toString().orEmpty() })
+            }
         }
 
         override fun onPlaybackStateChanged(state: Int) {
@@ -440,7 +449,7 @@ class PlayerActivity : ComponentActivity() {
         smartJob?.cancel()
         if (!store.smartSub || ch.kind != Kind.VOD || ch.url.startsWith("file:")) return
         val target = store.translateLang
-        smartJob = lifecycleScope.launch {
+        smartJob = lifecycleScope.launch(kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> }) {
             val path = withContext(Dispatchers.IO) {
                 SmartSubtitles.prepare(this@PlayerActivity, buildHttpClient(store), store, ch.name, target) { !isActive }
             }
@@ -454,6 +463,58 @@ class PlayerActivity : ComponentActivity() {
         val path = Uri.parse(url).path ?: return
         val sub = com.anes.tv.features.DownloadQueue.sidecarFile(path)
         if (sub.exists()) loadSubtitle(null, Uri.fromFile(sub), false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // The process can be killed in the background: keep what is needed to resume.
+        // Only a small window of the playlist: a whole category can be far too big for a saved state.
+        if (queue.isEmpty()) return
+        val cur = index.coerceIn(0, queue.lastIndex)
+        val from = (cur - 20).coerceAtLeast(0)
+        val to = (cur + 20).coerceAtMost(queue.lastIndex)
+        val items = org.json.JSONArray()
+        for (i in from..to) items.put(queue[i].toJson())
+        outState.putString("anes_queue", items.toString())
+        outState.putInt("anes_queue_index", cur - from)
+        val subs = org.json.JSONArray()
+        for (s in extSubs) {
+            subs.put(
+                org.json.JSONObject()
+                    .put("uri", s.uri.toString())
+                    .put("id", s.id ?: "")
+                    .put("mime", s.mimeType ?: "")
+                    .put("label", s.label?.toString() ?: ""),
+            )
+        }
+        outState.putString("anes_subs", subs.toString())
+    }
+
+    /** Restores the playlist and the external subtitles after the process was killed in the background. */
+    private fun restoreFrom(state: Bundle) {
+        val arr = state.getString("anes_queue")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() } ?: return
+        val items = (0 until arr.length()).mapNotNull { k ->
+            runCatching { Channel.fromJson(arr.getJSONObject(k)) }.getOrNull()
+        }
+        if (items.isEmpty()) return
+        queue = items
+        PlaybackQueue.index = state.getInt("anes_queue_index", 0).coerceIn(0, items.lastIndex)
+        val subs = state.getString("anes_subs")?.let { runCatching { org.json.JSONArray(it) }.getOrNull() }
+        if (subs != null) {
+            for (k in 0 until subs.length()) {
+                runCatching {
+                    val o = subs.getJSONObject(k)
+                    extSubs.add(
+                        MediaItem.SubtitleConfiguration.Builder(Uri.parse(o.getString("uri")))
+                            .setId(o.optString("id"))
+                            .setMimeType(o.optString("mime"))
+                            .setLabel(o.optString("label"))
+                            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                            .build(),
+                    )
+                }
+            }
+        }
     }
 
     private fun play(i: Int) {
@@ -478,6 +539,7 @@ class PlayerActivity : ComponentActivity() {
 
         val item = MediaItem.Builder()
             .setUri(ch.url)
+            .setSubtitleConfigurations(extSubs.toList())
             .setMediaMetadata(MediaMetadata.Builder().setTitle(ch.name).build())
             .apply { if (looksHls(ch.url)) setMimeType(MimeTypes.APPLICATION_M3U8) }
             .build()
@@ -512,7 +574,7 @@ class PlayerActivity : ComponentActivity() {
                 if (current.id == ch.id) epg = items
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (ignored: Exception) {
             }
         }
     }
@@ -570,7 +632,7 @@ class PlayerActivity : ComponentActivity() {
                 .setTitle(tr("الترجمة", "Subtitles", "Sous-titres"))
                 .setItems(arrayOf(translateLabel, osLabel)) { _, i ->
                     // "ترجمة" translates the on-screen subtitle right away, into the language set in Settings.
-                    if (i == 0) setLiveTranslate(!liveTrOn) else showOpenSubsLanguages()
+                    if (i == 0) startTranslateFlow(3) else showOpenSubsLanguages()
                 }
                 .setNegativeButton(tr("إغلاق", "Close", "Fermer"), null).show()
         }.onFailure { flash(it.message ?: tr("تعذر فتح القائمة", "Cannot open the menu", "Impossible d'ouvrir le menu")) }
@@ -824,7 +886,7 @@ class PlayerActivity : ComponentActivity() {
         liveTrCache[src]?.let { showLiveTr(it); return }
         // Show the original line at once, so the screen is never blank while the translation is pending.
         showLiveTr(src)
-        lifecycleScope.launch {
+        lifecycleScope.launch(kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> }) {
             val (out, err) = withContext(Dispatchers.IO) {
                 val tr = liveTranslator?.takeIf { it.target == store.translateLang }
                     ?: com.anes.tv.features.SubtitleTranslator.forTarget(this@PlayerActivity, store.translateLang).also { liveTranslator = it }
@@ -860,6 +922,61 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    private var fetchJob: Job? = null
+
+    /** The translate button: turns the live overlay on or off while a subtitle plays; with no subtitle it fetches one. */
+    private fun toggleLiveTranslate() {
+        if (liveTrOn) {
+            setLiveTranslate(false)
+            return
+        }
+        val selected = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+        val translatedNow = selected != null && (0 until selected.length).any { i ->
+            selected.isTrackSelected(i) && selected.getTrackFormat(i).id?.startsWith("anes_ext_") == true
+        }
+        when {
+            translatedNow -> {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                flash(tr("إيقاف الترجمة", "Subtitles off", "Sous-titres désactivés"))
+            }
+            selected != null -> setLiveTranslate(true)
+            else -> fetchTranslatedSubtitle()
+        }
+    }
+
+    /** No subtitle is playing: finds one for this title, translates it, and plays it as a normal track. */
+    private fun fetchTranslatedSubtitle() {
+        val ch = current
+        if (ch.kind != Kind.VOD) {
+            flash(tr("الترجمة متاحة للأفلام والمسلسلات فقط", "Subtitles are only available for movies and series", "Sous-titres disponibles pour les films et séries"), 4000L)
+            return
+        }
+        if (fetchJob?.isActive == true) {
+            flash(tr("الترجمة قيد التحضير…", "Subtitles are being prepared…", "Sous-titres en préparation…"), 3000L)
+            return
+        }
+        val target = store.translateLang
+        flash(
+            tr("جارٍ البحث عن ترجمة وترجمتها… قد يستغرق ذلك دقيقة", "Looking for a subtitle and translating it… this can take a minute", "Recherche et traduction des sous-titres… environ une minute"),
+            6000L,
+        )
+        fetchJob = lifecycleScope.launch(kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+            flash(tr("تعذّرت إضافة الترجمة: ", "Could not add the subtitle: ") + (e.message ?: ""), 6000L)
+        }) {
+            val path = withContext(Dispatchers.IO) {
+                SmartSubtitles.prepare(this@PlayerActivity, buildHttpClient(store), store, ch.name, target) { !isActive }
+            }
+            if (current.url != ch.url) return@launch
+            if (path == null) {
+                flash(tr("لم تُضف الترجمة: ", "No subtitle added: ", "Aucun sous-titre ajouté : ") + (SmartSubtitles.lastReason ?: ""), 8000L)
+            } else {
+                addSubtitle(File(path), explicit = true)
+                flash(tr("تمت إضافة الترجمة", "Subtitle added", "Sous-titre ajouté"), 3000L)
+            }
+        }
+    }
+
     private fun setLiveTranslate(on: Boolean) {
         liveTrOn = on
         if (on) liveErrShown = false
@@ -883,7 +1000,7 @@ class PlayerActivity : ComponentActivity() {
     private fun proceedTranslate(kind: Int) {
         when (kind) {
             1 -> subUrlDialog = true
-            3 -> setLiveTranslate(!liveTrOn)
+            3 -> toggleLiveTranslate()
             else -> { pickTranslate = true; pickSubtitle.launch(arrayOf("*/*")) }
         }
     }
