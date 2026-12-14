@@ -1,9 +1,7 @@
 package com.anes.tv.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -17,35 +15,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anes.tv.features.CrashLog
+import com.anes.tv.CrashReporter
 
-/** Shows the report of the last crash (saved by [CrashLog]), so it can be copied and sent. */
+/** Shows what made the app stop or freeze last time, so it can be photographed and sent. */
 @Composable
 fun CrashReportDialog() {
     val context = LocalContext.current
     val ar = LocalConfiguration.current.locales[0].language == "ar"
-    var report by remember { mutableStateOf(CrashLog.read(context)) }
-    report?.let { text ->
-        AlertDialog(
-            onDismissRequest = { CrashLog.clear(context); report = null },
-            title = { Text(if (ar) "حدث عطل في المرة السابقة" else "The app crashed last time") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(text, fontSize = 11.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("ANES crash report", text))
-                }) { Text(if (ar) "نسخ التفاصيل" else "Copy details") }
-            },
-            dismissButton = {
-                TextButton(onClick = { CrashLog.clear(context); report = null }) {
-                    Text(if (ar) "إغلاق" else "Close")
-                }
-            },
-        )
+    var report by remember { mutableStateOf(CrashReporter.pending(context)) }
+    val text = report ?: return
+    val close = {
+        CrashReporter.clear(context)
+        report = null
     }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(if (ar) "توقّف التطبيق في المرة السابقة" else "The app stopped last time") },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    if (ar) "صوّر هذه الشاشة وأرسلها للمطوّر:" else "Take a photo of this and send it to the developer:",
+                    fontSize = 13.sp,
+                )
+                Text(text, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text(if (ar) "حسناً" else "OK") } },
+    )
 }

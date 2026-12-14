@@ -210,6 +210,7 @@ class PlayerActivity : ComponentActivity() {
 
     private var hideJob: Job? = null
     private var retryJob: Job? = null
+    private var endedRetries = 0
     private var retries = 0
     // Adaptive recovery: count genuine rebuffer events after the first successful start.
     private val recentStalls = ArrayDeque<Long>()
@@ -361,6 +362,7 @@ class PlayerActivity : ComponentActivity() {
                 Player.STATE_READY -> {
                     error = null
                     retries = 0
+                    endedRetries = 0
                     durationMs = if (player.isCurrentMediaItemLive || player.duration == C.TIME_UNSET) 0L else player.duration
                 }
                 Player.STATE_ENDED -> onEnded()
@@ -425,19 +427,28 @@ class PlayerActivity : ComponentActivity() {
         retryJob?.cancel()
         retryJob = lifecycleScope.launch {
             delay(delayMs)
-            player.seekToDefaultPosition()
+            // A movie resumes where it stopped; only a live stream jumps to its live edge.
+            if (current.kind == Kind.LIVE) player.seekToDefaultPosition()
             player.prepare()
             player.play()
         }
     }
 
     private fun onEnded() {
-        if (durationMs > 0) {
-            store.setPosition(current.url, 0)
-            if (index < queue.lastIndex) play(index + 1) else showControls()
-        } else {
-            scheduleRetry(1500) // a live stream that "ended" has usually just dropped
+        if (current.kind == Kind.LIVE) {
+            // A live stream that ended has usually just dropped: reconnect a few times, then show the error.
+            if (endedRetries < 5) {
+                endedRetries++
+                scheduleRetry(1500L * endedRetries)
+            } else {
+                error = getString(R.string.err_playback) + " (ENDED)"
+                controls = true
+            }
+            return
         }
+        // A movie or episode that reached its end: the next one, or the controls.
+        store.setPosition(current.url, 0)
+        if (index < queue.lastIndex) play(index + 1) else showControls()
     }
 
     private fun looksHls(url: String) = url.contains(".m3u8", ignoreCase = true)
@@ -1107,7 +1118,8 @@ class PlayerActivity : ComponentActivity() {
         keepTextDisabled = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
         pendingExtId = id
         pendingExtExplicit = explicit
-        val pos = if (durationMs > 0) player.currentPosition else C.TIME_UNSET
+        // Keep the place in the movie (a reload must not restart it), unless it is a live stream.
+        val pos = if (player.isCurrentMediaItemLive) C.TIME_UNSET else player.currentPosition
         val resume = player.playWhenReady
         player.setMediaItem(cur.buildUpon().setSubtitleConfigurations(extSubs.toList()).build(), pos)
         player.prepare()
