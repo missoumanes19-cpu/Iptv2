@@ -69,7 +69,7 @@ fun LanguageChips(options: List<Pair<String, String>>, current: String, onPick: 
             ) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     LanguageFlag(code, Modifier.size(width = 34.dp, height = 22.dp))
-                    Text(name, color = MaterialTheme.colorScheme.onSurface, fontSize = if (LocalIsTv.current) 17.sp else 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                    Text(name, color = MaterialTheme.colorScheme.onSurface, fontSize = if (LocalResponsiveMetrics.current.isTv) 17.sp else 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
                 }
             }
         }
