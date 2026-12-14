@@ -47,14 +47,13 @@ data class Profile(
     val pass: String = "",
     val url: String = "",
     val mac: String = "",
-    val pin: String = "",
 ) {
     val key: String
         get() = "${type.name}|${if (type == ProfileType.XTREAM) host else url}|${if (type == ProfileType.STALKER) mac else user}"
 
     fun toJson(): JSONObject = JSONObject()
         .put("type", type.name).put("name", name).put("host", host)
-        .put("user", user).put("pass", pass).put("url", url).put("mac", mac).put("pin", pin)
+        .put("user", user).put("pass", pass).put("url", url).put("mac", mac)
 
     companion object {
         fun fromJson(o: JSONObject): Profile? {
@@ -67,7 +66,6 @@ data class Profile(
                 pass = o.optString("pass"),
                 url = o.optString("url"),
                 mac = o.optString("mac"),
-                pin = o.optString("pin"),
             )
         }
     }

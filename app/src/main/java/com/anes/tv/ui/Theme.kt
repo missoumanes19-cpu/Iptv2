@@ -3,26 +3,20 @@ package com.anes.tv.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.Shapes
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
-val LocalUiStyle = staticCompositionLocalOf { "classic" }
-val LocalIsTv = staticCompositionLocalOf { false }
+val LocalUiStyle = staticCompositionLocalOf { "cinematic" }
 
 @Composable
-fun uiPanelShape() = skinShape()
-
-@Composable
-fun AnesTheme(paletteId: String = "purple", uiStyle: String = "classic", content: @Composable () -> Unit) {
-    val p = paletteById(paletteId)
-    val light = paletteId == "light" || p.bg.luminance() > 0.5f
+fun AnesTheme(paletteId: String = "purple", uiStyle: String = "cinematic", content: @Composable () -> Unit) {
+    val p = if (uiStyle == "horizon" && paletteId == "purple")
+        AppPalette("horizon", "أفق", "Horizon", aqua, aqua, Color.White, deck, night)
+    else paletteById(paletteId)
+    val light = p.id == "light" || p.bg.luminance() > 0.5f
     val scheme = if (light) lightColorScheme(
         primary = p.accent,
         onPrimary = Color.White,
@@ -44,16 +38,7 @@ fun AnesTheme(paletteId: String = "purple", uiStyle: String = "classic", content
         onSurfaceVariant = p.muted,
         error = Color(0xFFFF6B6B),
     )
-    val responsive = rememberAnesResponsiveMetrics()
-    val isTv = responsive.isTv
-    val skin = skinOf(uiStyle)
-    val shapes = skinShapes(skin)
-    CompositionLocalProvider(
-        LocalPalette provides p,
-        LocalUiStyle provides uiStyle,
-        LocalIsTv provides isTv,
-        LocalResponsiveMetrics provides responsive,
-    ) {
-        MaterialTheme(colorScheme = scheme, shapes = shapes, typography = skinTypography(skin), content = content)
+    CompositionLocalProvider(LocalPalette provides p, LocalUiStyle provides uiStyle) {
+        MaterialTheme(colorScheme = scheme, content = content)
     }
 }

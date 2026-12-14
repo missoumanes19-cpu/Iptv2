@@ -28,7 +28,7 @@ class Store(context: Context) {
         get() = sp.getInt("buffer_s", 30)
         set(v) { sp.edit().putInt("buffer_s", v).apply() }
 
-    /** Playback engine: MEDIA3 (default), MX (external MX Player) or ASK (choose an external app). */
+    /** Playback engine: MEDIA3 (default) or LIBVLC. */
     var playerEngine: String
         get() = sp.getString("player_engine", "MEDIA3") ?: "MEDIA3"
         set(v) { sp.edit().putString("player_engine", if (v in setOf("MX", "ASK")) v else "MEDIA3").apply() }
@@ -58,24 +58,23 @@ class Store(context: Context) {
         set(v) { sp.edit().putString("translate_lang", v).apply() }
 
     var subtitleSize: Int
-        get() = sp.getInt(subtitleProfileKey("sub_size"), 36)
-        set(v) { sp.edit().putInt(subtitleProfileKey("sub_size"), v).apply() }
-
-
-    /** Subtitle timing offset, isolated per active user/profile. Positive values delay subtitles. */
-    var subtitleOffsetMs: Long
-        get() = sp.getLong("sub_offset_${activeKey ?: "default"}", 0L)
-        set(v) { sp.edit().putLong("sub_offset_${activeKey ?: "default"}", v.coerceIn(-30_000L, 30_000L)).apply() }
+        get() = sp.getInt("sub_size", 36)
+        set(v) { sp.edit().putInt("sub_size", v).apply() }
 
     /** RGB text color */
     var subtitleColor: Int
-        get() = sp.getInt(subtitleProfileKey("sub_color"), 0xFFFFFF)
-        set(v) { sp.edit().putInt(subtitleProfileKey("sub_color"), v).apply() }
+        get() = sp.getInt("sub_color", 0xFFFFFF)
+        set(v) { sp.edit().putInt("sub_color", v).apply() }
 
     /** "github" for the built-in online server (its details are hidden), "custom" for anything the user added. */
     var serverType: String
         get() = sp.getString("server_type", "custom") ?: "custom"
         set(v) { sp.edit().putString("server_type", v).apply() }
+
+    /** Optional e-mail sent to the translation service: it raises the free daily quota. */
+    var translateEmail: String
+        get() = sp.getString("translate_email", "") ?: ""
+        set(v) { sp.edit().putString("translate_email", v.trim()).apply() }
 
     /** Smart preload: prepares a translated subtitle in the background while a movie plays. */
     var smartSub: Boolean
@@ -98,20 +97,10 @@ class Store(context: Context) {
         get() = sp.getString("os_pass", "") ?: ""
         set(v) { sp.edit().putString("os_pass", v).apply() }
 
-    /** Preferred subtitle track language for the active profile; "off" disables subtitles. */
-    var subtitleTrackPreference: String?
-        get() = sp.getString("sub_track_${activeKey ?: "default"}", null)
-        set(v) {
-            val e = sp.edit()
-            if (v == null) e.remove("sub_track_${activeKey ?: "default"}")
-            else e.putString("sub_track_${activeKey ?: "default"}", v)
-            e.apply()
-        }
-
     /** ARGB background color; the alpha byte is the opacity */
     var subtitleBg: Int
-        get() = sp.getInt(subtitleProfileKey("sub_bg"), sp.getInt("sub_bg", 0x80000000.toInt()))
-        set(v) { sp.edit().putInt(subtitleProfileKey("sub_bg"), v).apply() }
+        get() = sp.getInt("sub_bg", 0x80000000.toInt())
+        set(v) { sp.edit().putInt("sub_bg", v).apply() }
 
     /** auto | hardware | software */
     var decodeMode: String
@@ -125,7 +114,7 @@ class Store(context: Context) {
 
     /** glass | classic | minimal: look of the player control panel */
     var controlStyle: String
-        get() = sp.getString("control_style", "glass") ?: "glass"
+        get() = sp.getString("control_style", null) ?: if (uiStyle == "arena" || uiStyle == "horizon") "orbit" else "glass"
         set(v) { sp.edit().putString("control_style", v).apply() }
 
     var cacheMb: Int
@@ -142,24 +131,17 @@ class Store(context: Context) {
         set(v) { sp.edit().putBoolean("translate_consent", v).apply() }
 
     var paletteId: String
-        get() = sp.getString("palette", "red") ?: "red"
+        get() = sp.getString("palette", "purple") ?: "purple"
         set(v) { sp.edit().putString("palette", v).apply() }
 
-    /** The only interface style left: classic. */
+    /** Global UI layout preset: cinematic | modern | classic | minimal. */
     var uiStyle: String
-        get() = "classic"
-        set(v) {}
+        get() = sp.getString("ui_style", "horizon") ?: "horizon"
+        set(v) { sp.edit().putString("ui_style", v).apply() }
 
     var activeKey: String?
         get() = sp.getString("active", null)
         set(v) { sp.edit().putString("active", v).apply() }
-
-    /** Keep subtitle appearance settings isolated for each signed-in profile. */
-    private fun subtitleProfileKey(name: String): String {
-        val profile = activeKey?.takeIf { it.isNotBlank() } ?: "default"
-        val safeProfile = profile.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        return "${name}_${safeProfile}"
-    }
 
     // ---- profiles ----
     fun profiles(): List<Profile> = readObjects("profiles").mapNotNull { Profile.fromJson(it) }
@@ -173,13 +155,6 @@ class Store(context: Context) {
     fun deleteProfile(p: Profile) {
         writeObjects("profiles", profiles().filter { it.key != p.key }.map { it.toJson() })
         if (activeKey == p.key) activeKey = null
-    }
-
-    // ---- servers that came from a remote JSON, per source ("online" or "raw") ----
-    fun remoteKeys(source: String): Set<String> = sp.getStringSet("remote_keys_$source", emptySet()) ?: emptySet()
-
-    fun setRemoteKeys(source: String, keys: Set<String>) {
-        sp.edit().putStringSet("remote_keys_$source", keys).apply()
     }
 
     // ---- favorites ----

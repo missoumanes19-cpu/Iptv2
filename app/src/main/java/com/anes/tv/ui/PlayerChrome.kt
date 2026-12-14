@@ -1,25 +1,5 @@
 package com.anes.tv.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.VolumeUp
-
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -85,8 +65,6 @@ class ChromeData(
     val live: Boolean,
     val posMs: Long,
     val durMs: Long,
-    val shiftPosMs: Long = 0L,
-    val shiftWindowMs: Long = 0L,
     val favorite: Boolean,
     val aspectLabel: String,
     val speedLabel: String?,
@@ -156,7 +134,9 @@ fun streamHdrLabel(f: Format?): String? {
 @Composable
 fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
-        if (d.controlStyle == "immersive") {
+        if (d.controlStyle == "orbit") {
+            if (visible) OrbitControls(d, a)
+        } else if (d.controlStyle == "immersive") {
             ImmersiveContent(d, a, visible)
         } else {
             StandardContent(d, a, visible)
@@ -218,7 +198,7 @@ private fun ImmersiveContent(d: ChromeData, a: ChromeActions, visible: Boolean) 
             }
 
             Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = responsiveDp(14.dp, 24.dp, 40.dp, 56.dp), vertical = responsiveDp(10.dp, 14.dp, 22.dp, 28.dp)),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 ToolItem("☰", pick(d.lang, "قائمة القنوات", "List of Chains", "Liste des chaînes")) { a.onChannels() }
@@ -235,33 +215,27 @@ private fun ImmersiveContent(d: ChromeData, a: ChromeActions, visible: Boolean) 
 
 @Composable
 private fun RoundButton(icon: String, onClick: () -> Unit) {
-    TvCard(
-        onClick,
-        Modifier.size(responsiveDp(48.dp, 56.dp, 72.dp, 88.dp)),
-        shape = CircleShape,
-        background = Color(0xCC6A4BD8),
-    ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Glyph(icon, 15) } }
+    Box(
+        Modifier.size(52.dp).clip(CircleShape).background(Color(0xCC6A4BD8)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { ChromeText(icon, 15, bold = true) }
 }
 
 @Composable
 private fun BigControl(icon: String, onClick: () -> Unit) {
-    TvCard(onClick, Modifier.size(responsiveDp(76.dp, 96.dp, 128.dp, 152.dp)), shape = CircleShape, background = Color(0x55000000)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Glyph(icon, 32)
-        }
+    Box(Modifier.size(96.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        ChromeText(icon, 32, bold = true)
     }
 }
 
 @Composable
 private fun ToolItem(icon: String, label: String, onClick: () -> Unit) {
-    TvCard(onClick, shape = skinShape(), background = Color(0x33000000)) {
-        Column(
-        Modifier.padding(horizontal = responsiveDp(10.dp, 16.dp, 22.dp, 28.dp), vertical = responsiveDp(8.dp, 10.dp, 14.dp, 18.dp)),
+    Column(
+        Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Glyph(icon, 18)
+        ChromeText(icon, 18, bold = true)
         ChromeText(label, 11)
-        }
     }
 }
 
@@ -276,7 +250,7 @@ private fun TopBar(d: ChromeData, a: ChromeActions, modifier: Modifier) {
             Spacer(Modifier.width(12.dp))
         }
         Box(
-            Modifier.size(responsiveDp(48.dp, 56.dp, 72.dp, 88.dp)).clip(RoundedCornerShape(10.dp)).background(Color.White),
+            Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color.White),
             contentAlignment = Alignment.Center,
         ) { ChromeText(d.channelName.take(3), 12, bold = true, color = Color(0xFF1C2A4A)) }
         Spacer(Modifier.width(12.dp))
@@ -289,32 +263,25 @@ private fun TopBar(d: ChromeData, a: ChromeActions, modifier: Modifier) {
 private fun BottomBar(d: ChromeData, a: ChromeActions) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp).panel(d.controlStyle).padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val shift = d.live && d.shiftWindowMs > 5_000L
-            if (shift) ChromeText("-" + fmt(d.shiftWindowMs - d.shiftPosMs), 10) else ChromeText(fmt(d.posMs), 10)
-            val frac = if (shift) (d.shiftPosMs.toFloat() / d.shiftWindowMs).coerceIn(0f, 1f)
-                else if (d.live) 1f else (d.posMs.toFloat() / d.durMs).coerceIn(0f, 1f)
+            ChromeText(fmt(d.posMs), 10)
+            val frac = if (d.live) 1f else (d.posMs.toFloat() / d.durMs).coerceIn(0f, 1f)
             Box(
-                Modifier.weight(1f).height(28.dp)
-                    .pointerInput(d.live, shift) {
-                        if (!d.live || shift) detectTapGestures { o -> a.onSeekTo((o.x / size.width).coerceIn(0f, 1f)) }
+                Modifier.weight(1f).height(22.dp)
+                    .pointerInput(d.live) {
+                        if (!d.live) detectTapGestures { o -> a.onSeekTo((o.x / size.width).coerceIn(0f, 1f)) }
                     }
-                    .pointerInput(d.live, shift) {
-                        if (!d.live || shift) detectHorizontalDragGestures { change, _ ->
+                    .pointerInput(d.live) {
+                        if (!d.live) detectHorizontalDragGestures { change, _ ->
                             a.onSeekTo((change.position.x / size.width).coerceIn(0f, 1f))
                         }
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
-                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Accent))
-                }
-                if (!d.live || shift) Row(Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.weight(frac.coerceAtLeast(0.001f)))
-                    Box(Modifier.size(16.dp).clip(CircleShape).background(Color.White))
-                    Spacer(Modifier.weight((1f - frac).coerceAtLeast(0.001f)))
+                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color(0xFF8B5CF6)))
                 }
             }
-            if (d.live) LiveBadge() else ChromeText(fmt(d.durMs), 10)
+            if (d.live) LiveBadge() else ChromeText("-" + fmt(d.durMs - d.posMs), 10)
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -352,7 +319,7 @@ private fun MiniEpg(d: ChromeData) {
         val e = d.nowEnd
         if (s != null && e != null) ChromeText("${hm(s)} – ${hm(e)}", 12, color = Muted)
         Box(Modifier.width(160.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
-            Box(Modifier.fillMaxWidth(d.epgFrac).fillMaxHeight().background(Accent))
+            Box(Modifier.fillMaxWidth(d.epgFrac).fillMaxHeight().background(Color(0xFF8B5CF6)))
         }
         Spacer(Modifier.weight(1f))
         ChromeText(pick(d.lang, "التالي", "Next", "Ensuite"), 12, color = Muted)
@@ -363,11 +330,10 @@ private fun MiniEpg(d: ChromeData) {
 
 @Composable
 private fun ChannelsPanel(d: ChromeData, a: ChromeActions, modifier: Modifier) {
-    Column(modifier.padding(responsiveDp(10.dp, 16.dp, 24.dp, 32.dp)).width(responsiveDp(260.dp, 300.dp, 380.dp, 460.dp)).fillMaxHeight(0.85f).panel(d.controlStyle).padding(12.dp)) {
+    Column(modifier.padding(16.dp).width(300.dp).fillMaxHeight(0.85f).panel(d.controlStyle).padding(12.dp)) {
         ChromeText(pick(d.lang, "القنوات", "Channels", "Chaînes"), 14, bold = true)
         Spacer(Modifier.height(8.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            itemsIndexed(d.channels) { i, ch ->
+        MediaRail(d.channels) { i, ch ->
                 TvCard(
                     onClick = { a.onPlayIndex(i) },
                     modifier = Modifier.fillMaxWidth(),
@@ -382,7 +348,6 @@ private fun ChannelsPanel(d: ChromeData, a: ChromeActions, modifier: Modifier) {
                         LiveBadge()
                     }
                 }
-            }
         }
     }
 }
@@ -413,7 +378,7 @@ private fun VerticalBar(value: Float, icon: String, onChange: (Float) -> Unit, m
         ) {
             Box(
                 Modifier.fillMaxWidth().fillMaxHeight(value.coerceIn(0f, 1f)).align(Alignment.BottomCenter)
-                    .background(Accent),
+                    .background(Color(0xFF8B5CF6)),
             )
         }
         ChromeText("${(value * 100).roundToInt()}", 11, color = Muted)
@@ -426,12 +391,12 @@ private fun ChromePill(label: String, big: Boolean = false, onClick: () -> Unit)
         Modifier
             .height(if (big) 56.dp else 40.dp)
             .clip(RoundedCornerShape(if (big) 28.dp else 10.dp))
-            .background(if (big) Accent else Color(0x33FFFFFF))
+            .background(if (big) Color(0xFF8B5CF6) else Color(0x33FFFFFF))
             .clickable(onClick = onClick)
             .padding(horizontal = if (big) 22.dp else 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Glyph(label, if (big) 18 else 11, bold = big)
+        ChromeText(label, if (big) 18 else 11, bold = big)
     }
 }
 
@@ -445,43 +410,12 @@ private fun Tag(text: String, color: Color = Color(0x66FFFFFF)) {
     }
 }
 
-
-private fun glyphVector(t: String): ImageVector? = when (t) {
-    "☰" -> Icons.Default.FormatListBulleted
-    "⛶" -> Icons.Default.AspectRatio
-    "🔊" -> Icons.Default.VolumeUp
-    "CC" -> Icons.Default.ClosedCaption
-    "+CC" -> Icons.Default.Translate
-    "⊞" -> Icons.Default.GridView
-    "Aa" -> Icons.Default.TextFields
-    "⏮" -> Icons.Default.SkipPrevious
-    "⏭" -> Icons.Default.SkipNext
-    "▶" -> Icons.Default.PlayArrow
-    "❚❚" -> Icons.Default.Pause
-    "←" -> Icons.AutoMirrored.Filled.ArrowBack
-    "⚙" -> Icons.Default.Settings
-    "▭" -> Icons.Default.PictureInPictureAlt
-    "🔒" -> Icons.Default.Lock
-    "★" -> Icons.Default.Star
-    "☆" -> Icons.Default.StarBorder
-    else -> null
-}
-
-/** Player button symbol: drawn with the current skin's own icon family; plain text when it has no icon. */
-@Composable
-private fun Glyph(text: String, size: Int, bold: Boolean = true) {
-    val v = glyphVector(text)
-    if (v == null) { ChromeText(text, size, bold = bold); return }
-    val d = responsiveDp((size * 1.4f).dp, (size * 1.6f).dp, (size * 2f).dp, (size * 2.3f).dp)
-    SkinIcon(v, null, Modifier.size(d), tint = Color.White)
-}
-
 @Composable
 private fun ChromeText(text: String, size: Int = 14, bold: Boolean = false, color: Color = Color.White, max: Int = 1) {
     Text(
         text,
         color = color,
-        fontSize = responsiveSp(size.sp, (size * 1.12f).sp, (size * 1.35f).sp, (size * 1.55f).sp),
+        fontSize = size.sp,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
         maxLines = max,
         overflow = TextOverflow.Ellipsis,
@@ -490,7 +424,7 @@ private fun ChromeText(text: String, size: Int = 14, bold: Boolean = false, colo
 
 private val Muted = Color(0xFFC9C2E6)
 
-private fun pick(lang: String, ar: String, en: String, fr: String): String = when (lang) {
+internal fun pick(lang: String, ar: String, en: String, fr: String): String = when (lang) {
     "ar" -> ar
     "fr" -> fr
     else -> en
@@ -505,15 +439,15 @@ private fun Modifier.panel(style: String): Modifier = when (style) {
         .border(0.5.dp, Color(0x22FFFFFF), RoundedCornerShape(12.dp))
 }
 
-private fun fmt(ms: Long): String {
+internal fun fmt(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0L)
     val h = s / 3600
     val m = (s % 3600) / 60
     val sec = s % 60
-    return if (h > 0) "%d:%02d:%02d".format(Locale.US, h, m, sec) else "%02d:%02d".format(Locale.US, m, sec)
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
 }
 
-private fun hm(sec: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(sec * 1000))
+private fun hm(sec: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sec * 1000))
 
 /** Subtitle style presets: text size (sp), text color (RGB), background (ARGB). */
 val SUB_SIZES = listOf(24, 36, 48, 64)

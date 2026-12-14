@@ -32,9 +32,9 @@ private fun openExternal(ctx: Context, ch: Channel, engine: String): Boolean {
     }
     if (engine == "MX") {
         for (pkg in listOf("com.mxtech.videoplayer.pro", "com.mxtech.videoplayer.ad")) {
-            try { ctx.startActivity(view(pkg)); return true } catch (ignored: Exception) { }
+            try { ctx.startActivity(view(pkg)); return true } catch (_: Exception) { }
         }
         return false
     }
-    return try { ctx.startActivity(Intent.createChooser(view(null), ch.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (ignored: Exception) { false }
+    return try { ctx.startActivity(Intent.createChooser(view(null), ch.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
 }

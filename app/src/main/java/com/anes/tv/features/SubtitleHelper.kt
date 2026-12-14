@@ -14,7 +14,7 @@ object SubtitleHelper {
     private class Block(val head: String, val body: String)
 
     private const val MAX_BYTES = 8 * 1024 * 1024
-    private const val BATCH_BYTES = 900 // size of one Google Translate request
+    private const val BATCH_BYTES = 400 // MyMemory accepts ~500 bytes per request
 
     suspend fun prepare(
         ctx: Context,
@@ -44,24 +44,11 @@ object SubtitleHelper {
         }
 
         var text = decode(bytes)
-        val sourceName = (uri?.lastPathSegment ?: url?.substringBefore('?')?.substringAfterLast('/')).orEmpty()
-        val assLike = text.contains("[Script Info]", ignoreCase = true) &&
-            (text.contains("[Events]", true) || text.contains("[V4+ Styles]", true) ||
-             text.contains("[V4 Styles]", true) || sourceName.endsWith(".ass", true) ||
-             sourceName.endsWith(".ssa", true))
-        val isAss = assLike
-        if (!isAss) {
-            text = toSrt(text)
-            require(Regex("-->").findAll(text).count() > 0) {
-                t("ملف الترجمة لا يحتوي على توقيت صالح", "Subtitle file contains no valid timed cues")
-            }
-        }
+        val isAss = text.contains("[Script Info]", ignoreCase = true)
+        if (!isAss) text = toSrt(text)
 
         if (translateTo == null) {
-            val ext = if (isAss) {
-                if (sourceName.endsWith(".ssa", true)) "ssa" else "ass"
-            } else "srt"
-            val f = File(dir, "external_${System.currentTimeMillis()}.$ext")
+            val f = File(dir, if (isAss) "external.ass" else "external.srt")
             f.writeText(text)
             return@withContext Prepared(f, null)
         }
@@ -69,64 +56,52 @@ object SubtitleHelper {
 
         val blocks = parse(text)
         require(blocks.isNotEmpty()) { t("ملف الترجمة فارغ أو غير صالح", "Subtitle file is empty or invalid") }
-        val translator = SubtitleTranslator.forTarget(ctx, translateTo)
-        val res = translator.translateAll(
-            blocks.map { it.body },
-            onProgress = { p -> onStatus(t("جارٍ الترجمة… ", "Translating… ") + (p * 100).toInt() + "%") },
-        )
-        if (res.unique > 0 && res.failed >= res.unique) {
-            // Nothing could be translated: keep the original so subtitles still show, and say why.
-            val reason = translator.lastError ?: "unknown"
-            val orig = File(dir, "original_${System.currentTimeMillis()}.srt")
-            orig.writeText(text)
-            return@withContext Prepared(orig, t("تعذّرت الترجمة ($reason)، عُرضت الأصلية", "Translation failed ($reason); showing the original"))
+        val translator = SubtitleTranslator(com.anes.tv.data.Store(ctx).translateEmail)
+        val out = Array(blocks.size) { blocks[it].body }
+        var done = 0
+        var failures = 0
+        var i = 0
+        while (i < blocks.size) {
+            val idx = ArrayList<Int>()
+            var size = 0
+            while (i < blocks.size) {
+                val b = blocks[i].body
+                if (b.isBlank()) { i++; continue }
+                val n = b.toByteArray().size + 5
+                if (idx.isNotEmpty() && size + n > BATCH_BYTES) break
+                idx.add(i); size += n; i++
+            }
+            if (idx.isEmpty()) break
+            try {
+                val res = translateBatch(translator, idx.map { blocks[it].body }, translateTo)
+                idx.forEachIndexed { k, bi -> out[bi] = res[k] }
+                done += idx.size
+                failures = 0
+            } catch (e: Exception) {
+                failures++
+                if (failures >= 3) break // most likely the free daily quota is used up
+            }
+            onStatus(t("جارٍ الترجمة… ", "Translating… ") + (i * 100 / blocks.size) + "%")
         }
-        val content = blocks.joinToString("\n\n") { b ->
-            val c = SubtitleTranslator.clean(b.body)
-            b.head + "\n" + (if (c.isEmpty()) b.body else res.map[c] ?: c)
-        } + "\n"
-        // Safety: never hand the player an empty or broken track (that is what made the subtitle vanish).
-        val cueCount = parse(content).count { it.body.isNotBlank() }
-        require(cueCount > 0) { t("الترجمة الناتجة فارغة، لم تُطبَّق", "The translated subtitle is empty; it was not applied") }
+        if (done == 0) {
+            throw IllegalStateException(
+                t("فشلت الترجمة. ربما استُنفدت الحصة المجانية اليومية. أضف بريدك في الإعدادات لحصة أكبر.", "Translation failed. The free daily quota may be used up. Add your e-mail in Settings for a larger quota.")
+            )
+        }
         val f = File(dir, "translated.srt")
-        f.writeText(content)
+        f.writeText(blocks.indices.joinToString("\n\n") { blocks[it].head + "\n" + out[it] } + "\n")
+        val total = blocks.count { it.body.isNotBlank() }
         Prepared(
             f,
-            if (res.failed > 0) t("ترجمة جزئية: بعض الأسطر بقيت بنصها الأصلي", "Partial translation: some lines kept the original text") else null,
+            if (done < total) t("ترجمة جزئية: $done من $total", "Partial translation: $done of $total") else null,
         )
     }
 
-
-    /** Creates a timed copy with a user offset. Positive values delay cues; negative values advance them. */
-    fun withOffset(source: File, offsetMs: Long): File {
-        if (offsetMs == 0L) return source
-        val out = File(source.parentFile, "offset_${offsetMs}_${source.nameWithoutExtension}.${source.extension}")
-        val raw = source.readText()
-        val adjusted = if (source.extension.equals("ass", true) || source.extension.equals("ssa", true)) {
-            val time = Regex("""(?<!\d)(\d+):(\d{2}):(\d{2})\.(\d{2})(?!\d)""")
-            time.replace(raw) { m ->
-                val total = (((m.groupValues[1].toLong() * 60 + m.groupValues[2].toLong()) * 60 +
-                    m.groupValues[3].toLong()) * 1000 + m.groupValues[4].toLong() * 10 + offsetMs)
-                    .coerceAtLeast(0L)
-                val h = total / 3_600_000
-                val min = (total / 60_000) % 60
-                val sec = (total / 1000) % 60
-                val cs = (total % 1000) / 10
-                "%d:%02d:%02d.%02d".format(h, min, sec, cs)
-            }
-        } else {
-            val time = Regex("""(?<!\d)(?:(\d{1,2}):)?(\d{2}):(\d{2}),?(\d{3})(?!\d)""")
-            time.replace(raw) { m ->
-                val h = m.groupValues[1].ifBlank { "0" }.toLong()
-                val total = (((h * 60 + m.groupValues[2].toLong()) * 60 +
-                    m.groupValues[3].toLong()) * 1000 + m.groupValues[4].toLong() + offsetMs)
-                    .coerceAtLeast(0L)
-                "%02d:%02d:%02d,%03d".format(total / 3_600_000, (total / 60_000) % 60,
-                    (total / 1000) % 60, total % 1000)
-            }
-        }
-        out.writeText(adjusted)
-        return out
+    private fun translateBatch(tr: SubtitleTranslator, bodies: List<String>, target: String): List<String> {
+        if (bodies.size == 1) return listOf(tr.translate(bodies[0], "auto", target))
+        val res = tr.translate(bodies.joinToString("\n|||\n"), "auto", target)
+        val parts = res.split(Regex("\\s*\\|\\|\\|\\s*")).map { it.trim() }
+        return if (parts.size == bodies.size) parts else bodies.map { tr.translate(it, "auto", target) }
     }
 
     private fun decode(b: ByteArray): String {

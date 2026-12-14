@@ -5,9 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -25,25 +22,16 @@ import com.anes.tv.data.Channel
 import com.anes.tv.data.Kind
 import com.anes.tv.startPlayback
 
-enum class Dest { HOME, SERVERS, SETTINGS, SERIES, FEATURES, SEARCH, DOWNLOADS, DIAGNOSTICS, FFMPEG, RADIO, DESIGNS }
+enum class Dest { HOME, SERVERS, SETTINGS, SERIES, FEATURES, SEARCH, DOWNLOADS, DIAGNOSTICS, FFMPEG, RADIO }
 
 @Composable
 fun AnesApp(vm: MainViewModel) {
     val ctx = LocalContext.current
-    val fallbackPalette by vm.palette.collectAsStateWithLifecycle()
-    val fallbackStyle by vm.uiStyle.collectAsStateWithLifecycle()
     val stack = remember { mutableStateListOf(Dest.HOME) }
     val dest = stack.last()
 
     fun push(d: Dest) { stack.add(d) }
     fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-
-    // A PIN-protected server asks for its PIN before it opens; the dialog can appear over any screen.
-    val pinReq by vm.pinRequest.collectAsStateWithLifecycle()
-    if (pinReq != null) {
-        PinDialog(onSubmit = { vm.submitPin(it) }, onDismiss = { vm.cancelPin() })
-    }
-    CrashReportDialog()
 
     BackHandler(enabled = stack.size > 1) {
         if (dest == Dest.SERIES) vm.closeSeries()
@@ -71,10 +59,9 @@ fun AnesApp(vm: MainViewModel) {
         snackbarHost = { SnackbarHost(snack) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 2000.dp).fillMaxSize()) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
             when (dest) {
-                Dest.HOME -> IndependentDesign("home", fallbackPalette, fallbackStyle) { HomeScreen(
+                Dest.HOME -> HomeScreen(
                     vm,
                     onServers = { push(Dest.SERVERS) },
                     onSettings = { push(Dest.SETTINGS) },
@@ -86,14 +73,14 @@ fun AnesApp(vm: MainViewModel) {
                     onDiagnostics = { push(Dest.DIAGNOSTICS) },
                     onFfmpeg = { push(Dest.FFMPEG) },
                     onRadio = { push(Dest.RADIO) },
-                ) }
-                Dest.SERVERS -> IndependentDesign("servers", fallbackPalette, fallbackStyle) { ServersScreen(
+                )
+                Dest.SERVERS -> ServersScreen(
                     vm,
                     onBack = { pop() },
                     onConnected = { while (stack.size > 1) pop() },
                     onFeatures = { push(Dest.FEATURES) },
-                ) }
-                Dest.SETTINGS -> IndependentDesign("settings", fallbackPalette, fallbackStyle) { SettingsScreen(vm, onBack = { pop() }, onFeatures = { push(Dest.FEATURES) }, onFfmpeg = { push(Dest.FFMPEG) }, onDesigns = { push(Dest.DESIGNS) }) }
+                )
+                Dest.SETTINGS -> SettingsScreen(vm, onBack = { pop() }, onFeatures = { push(Dest.FEATURES) }, onFfmpeg = { push(Dest.FFMPEG) })
                 Dest.FEATURES -> FeatureCenterScreen(onBack = { pop() })
                 Dest.SEARCH -> SearchScreen(
                     vm,
@@ -106,10 +93,8 @@ fun AnesApp(vm: MainViewModel) {
                 Dest.DOWNLOADS -> DownloadsScreen(onBack = { pop() })
                 Dest.DIAGNOSTICS -> DiagnosticsScreen(vm, onBack = { pop() })
                 Dest.FFMPEG -> FfmpegToolsScreen(onBack = { pop() })
-                Dest.RADIO -> IndependentDesign("radio", fallbackPalette, fallbackStyle) { RadioScreen(onBack = { pop() }) }
-                Dest.SERIES -> IndependentDesign("series", fallbackPalette, fallbackStyle) { SeriesScreen(vm, onBack = { vm.closeSeries(); pop() }, onPlay = play) }
-                Dest.DESIGNS -> DesignSettingsScreen(onBack = { pop() }, fallbackPalette = fallbackPalette, fallbackStyle = fallbackStyle)
-            }
+                Dest.RADIO -> RadioScreen(onBack = { pop() })
+                Dest.SERIES -> SeriesScreen(vm, onBack = { vm.closeSeries(); pop() }, onPlay = play)
             }
         }
     }

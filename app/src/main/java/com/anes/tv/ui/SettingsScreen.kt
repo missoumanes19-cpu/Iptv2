@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -100,21 +98,21 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 @Composable
 private fun SettingCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    val shape = uiPanelShape()
+    val shape = RoundedCornerShape(24.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
         Row(
-            Modifier.fillMaxWidth().background(Brush.horizontalGradient(LocalPalette.current.homeGrad)).padding(if (LocalIsTv.current) 22.dp else 16.dp),
+            Modifier.fillMaxWidth().background(Brush.horizontalGradient(LocalPalette.current.homeGrad)).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val box = RoundedCornerShape(14.dp)
             Box(
-                Modifier.size(if (LocalIsTv.current) 54.dp else 46.dp).clip(box).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, box),
+                Modifier.size(46.dp).clip(box).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, box),
                 contentAlignment = Alignment.Center,
-            ) { SkinIcon(icon, null, tint = Accent, modifier = Modifier.size(24.dp)) }
+            ) { Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp)) }
             Spacer(Modifier.width(14.dp))
-            Text(title, fontSize = if (LocalIsTv.current) 22.sp else 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         }
-        Column(Modifier.padding(if (LocalIsTv.current) 22.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (LocalIsTv.current) 16.dp else 12.dp), content = content)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
@@ -123,13 +121,13 @@ private fun Label(text: String) = Text(text, fontSize = 14.sp, color = MaterialT
 
 @Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = uiPanelShape()
-    TvCard(onClick, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape), shape = shape, background = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else MaterialTheme.colorScheme.surfaceVariant) {
+    val shape = RoundedCornerShape(12.dp)
+    TvCard(onClick, Modifier.border(1.dp, Stroke, shape), shape = shape, background = if (selected) ChipSel else ChipBg) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = if (LocalIsTv.current) 17.sp else 15.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             if (selected) {
                 Spacer(Modifier.width(8.dp))
-                SkinIcon(Icons.Default.Check, null, Modifier.size(18.dp), tint = Color.White)
+                Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = Color.White)
             }
         }
     }
@@ -147,8 +145,8 @@ private fun <T> Chips(options: List<Pair<T, String>>, current: T, onPick: (T) ->
 private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = if (LocalIsTv.current) 20.sp else 17.sp, color = MaterialTheme.colorScheme.onSurface)
-            if (subtitle != null) Text(subtitle, fontSize = if (LocalIsTv.current) 15.sp else 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = onChange)
@@ -159,10 +157,10 @@ private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChan
 private fun LinkRow(icon: ImageVector, title: String, onClick: () -> Unit) {
     TvCard(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), background = Color.Transparent) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SkinIcon(icon, null, tint = Accent, modifier = Modifier.size(24.dp))
+            Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(14.dp))
             Text(title, Modifier.weight(1f), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-            SkinIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -191,7 +189,7 @@ private fun PaletteGrid(selectedId: String, ar: Boolean, onPick: (String) -> Uni
                             .background(Brush.verticalGradient(listOf(p.accent2, p.accent)))
                             .then(if (on) Modifier.border(3.dp, Color.White, CircleShape) else Modifier),
                         contentAlignment = Alignment.Center,
-                    ) { if (on) SkinIcon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                    ) { if (on) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         if (ar) p.labelAr else p.labelEn, fontSize = 14.sp, maxLines = 1,
@@ -204,16 +202,16 @@ private fun PaletteGrid(selectedId: String, ar: Boolean, onPick: (String) -> Uni
 }
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit = {}, onDesigns: () -> Unit = {}) {
+fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit = {}) {
     // A large system font size made the settings text oversized on TV; keep the designed size.
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
-        SettingsScreenContent(vm, onBack, onFeatures, onFfmpeg, onDesigns)
+        SettingsScreenContent(vm, onBack, onFeatures, onFfmpeg)
     }
 }
 
 @Composable
-private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit, onDesigns: () -> Unit) {
+private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit) {
     val store = vm.repo.store
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -226,6 +224,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     var subSize by remember { mutableStateOf(store.subtitleSize) }
     var subColor by remember { mutableStateOf(store.subtitleColor) }
     var subBg by remember { mutableStateOf(store.subtitleBg) }
+    var translateEmail by remember { mutableStateOf(store.translateEmail) }
     var engine by remember { mutableStateOf(store.playerEngine) }
     var decode by remember { mutableStateOf(store.decodeMode) }
     var aspect by remember { mutableStateOf(store.aspect) }
@@ -235,10 +234,11 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     var live by remember { mutableStateOf(store.liveFormat) }
     var ua by remember { mutableStateOf(store.userAgent) }
     var diag by remember { mutableStateOf<String?>(null) }
-    var selectedSection by remember { mutableStateOf("hub") }
+    var selectedSection by remember { mutableStateOf("language") }
     val paletteId by vm.palette.collectAsStateWithLifecycle()
     var customAccent by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(1) ?: "8B5CF6") }
     var customBackground by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(2) ?: "10131A") }
+    val uiStyle by vm.uiStyle.collectAsStateWithLifecycle()
 
     val ar = lang == "ar"
     fun t(a: String, e: String) = if (ar) a else e
@@ -250,7 +250,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     // ---------------------------------------------------------------- cards
     val languageCard: @Composable () -> Unit = {
         SettingCard(t("اللغة", "Language"), Icons.Default.Language) {
-            LanguageChips(listOf("ar" to "العربية", "en" to "English", "fr" to "Français"), lang) {
+            Chips(listOf("ar" to "العربية", "en" to "English", "fr" to "Français"), lang) {
                 if (it != lang) {
                     lang = it
                     store.language = it
@@ -288,6 +288,22 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             ) { Text(t("تطبيق وحفظ الثيم", "Apply and save theme")) }
         }
     }
+    val styleCard: @Composable () -> Unit = {
+        SettingCard(t("شكل الواجهات", "Interface style"), Icons.Default.Tune) {
+            Label(t("يؤثر في شكل البطاقات والقوائم في التطبيق", "Changes card and list styling throughout the app"))
+            Chips(
+                listOf(
+                    "horizon" to t("أفق الأفقي", "Horizon Horizontal"),
+                    "arena" to t("أفق الملعب", "Horizon Arena"),
+                    "cinematic" to t("سينمائي", "Cinematic"),
+                    "launcher" to t("مشغّل", "Launcher"),
+                    "modern" to t("حديث", "Modern"),
+                    "classic" to t("كلاسيكي", "Classic"),
+                    "minimal" to t("بسيط", "Minimal"),
+                ), uiStyle,
+            ) { vm.setUiStyle(it); controlStyle = store.controlStyle }
+        }
+    }
     val defaultPlayerCard: @Composable () -> Unit = {
         SettingCard(t("المشغّل الافتراضي", "Default player"), Icons.Default.SmartDisplay) {
             Chips(
@@ -318,7 +334,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             ) { aspect = it; store.aspect = it }
             Label(t("نمط لوحة التحكم", "Control panel style"))
             Chips(
-                listOf("glass" to t("زجاجي", "Glass"), "classic" to t("كلاسيكي", "Classic"), "minimal" to t("بسيط", "Minimal"), "immersive" to t("غامر", "Immersive")),
+                listOf("orbit" to t("أفق", "Horizon"), "glass" to t("زجاجي", "Glass"), "classic" to t("كلاسيكي", "Classic"), "minimal" to t("بسيط", "Minimal"), "immersive" to t("غامر", "Immersive")),
                 controlStyle,
             ) { controlStyle = it; store.controlStyle = it }
             Label(t("حجم الذاكرة المؤقتة", "Cache size"))
@@ -350,9 +366,9 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
         }
     }
     val translateCard: @Composable () -> Unit = {
-        SettingCard(t("ترجمة الكتابة", "Subtitle translation"), Icons.Default.Translate) {
-            Label(t("لغة الترجمة (للتنزيل والترجمة المباشرة)", "Translation language (downloads and live)"))
-            LanguageChips(
+        SettingCard(t("ترجمة التنزيلات التلقائية", "Automatic subtitle translation"), Icons.Default.Translate) {
+            Label(t("لغة الترجمة", "Translation language"))
+            Chips(
                 listOf(
                     "ar" to "العربية", "en" to "English", "fr" to "Français", "de" to "Deutsch", "tr" to "Türkçe",
                     "es" to "Español", "pt" to "Português", "fa" to "فارسی", "ru" to "Русский", "it" to "Italiano",
@@ -374,11 +390,17 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 listOf(0x00000000 to t("بدون", "None"), 0x80000000.toInt() to "50%", 0xC0000000.toInt() to "75%", 0xFF000000.toInt() to t("أسود كامل", "Solid")),
                 subBg,
             ) { subBg = it; store.subtitleBg = it }
+            OutlinedTextField(
+                value = translateEmail,
+                onValueChange = { translateEmail = it; store.translateEmail = it },
+                singleLine = true,
+                label = { Text(t("بريدك الإلكتروني (لحصة ترجمة أكبر)", "Your e-mail (larger translation quota)")) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
     val generalCard: @Composable () -> Unit = {
         SettingCard(t("عام", "General"), Icons.Default.Settings) {
-            LinkRow(Icons.Default.Palette, t("تصميم مستقل لكل واجهة", "Independent screen designs"), onDesigns)
             ToggleRow(t("التحديث التلقائي من السيرفر", "Auto-update from server"), null, autoUpdate) {
                 autoUpdate = it; store.autoUpdate = it
             }
@@ -417,7 +439,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     val aboutCard: @Composable () -> Unit = {
         SettingCard(t("حول التطبيق", "About"), Icons.Default.Info) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkinIcon(Icons.Default.SmartDisplay, null, tint = Accent, modifier = Modifier.size(32.dp))
+                Icon(Icons.Default.SmartDisplay, null, tint = Accent, modifier = Modifier.size(32.dp))
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("ANES TV", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
@@ -433,9 +455,9 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 520.dp
             val entries = listOf(
-                Triple("hub", t("الرئيسية", "Overview"), Icons.Default.Home),
                 Triple("language", t("اللغة", "Language"), Icons.Default.Language),
                 Triple("colors", t("ألوان التطبيق", "App colors"), Icons.Default.Palette),
+                Triple("layout", t("شكل الواجهات", "Interface style"), Icons.Default.Tune),
                 Triple("default", t("المشغّل الافتراضي", "Default player"), Icons.Default.SmartDisplay),
                 Triple("player", t("إعدادات المشغّل", "Player settings"), Icons.Default.Tune),
                 Triple("performance", t("الأداء", "Performance"), Icons.Default.Speed),
@@ -443,34 +465,9 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 Triple("general", t("إعدادات عامة", "General"), Icons.Default.Settings),
                 Triple("about", t("حول التطبيق", "About"), Icons.Default.Info),
             )
-            // Overview: every category as a large card with its icon.
-            val hubCard: @Composable () -> Unit = {
-                val cats = entries.drop(1)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(t("الإعدادات", "Settings"), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    cats.chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { (key, label, icon) ->
-                                TvCard(
-                                    onClick = { selectedSection = key },
-                                    modifier = Modifier.weight(1f).height(118.dp),
-                                    shape = RoundedCornerShape(16.dp),
-                                    background = Color(0x14FFFFFF),
-                                ) {
-                                    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                        SkinIcon(icon, null, Modifier.size(34.dp), tint = Color(0xFF8DBBFF))
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(label, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             val selectedContent: @Composable () -> Unit = when (selectedSection) {
-                "hub" -> hubCard
                 "colors" -> colorsCard
+                "layout" -> styleCard
                 "default" -> defaultPlayerCard
                 "player" -> playerCard
                 "performance" -> performanceCard
@@ -478,6 +475,20 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 "general" -> generalCard
                 "about" -> aboutCard
                 else -> languageCard
+            }
+            if (uiStyle == "horizon") {
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(entries.size) { i ->
+                            val (key, label, icon) = entries[i]
+                            HorizonTab(label, key == selectedSection, icon) { selectedSection = key }
+                        }
+                    }
+                    androidx.compose.runtime.key(selectedSection) {
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 14.dp)) { selectedContent() }
+                    }
+                }
+                return@BoxWithConstraints
             }
             Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(
@@ -506,7 +517,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                             background = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent,
                         ) {
                             Row(Modifier.fillMaxSize().padding(horizontal = if (wide) 10.dp else 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                SkinIcon(icon, null, tint = if (selected) Color(0xFF8DBBFF) else Muted, modifier = Modifier.size(20.dp))
+                                Icon(icon, null, tint = if (selected) Color(0xFF8DBBFF) else Muted, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(7.dp))
                                 Text(label, Modifier.weight(1f), color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = if (wide) 14.sp else 11.sp, maxLines = 2,

@@ -140,9 +140,9 @@ fun RadioScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(responsiveDp(48.dp, 52.dp, 64.dp, 72.dp)).clip(RoundedCornerShape(22.dp)).clickable { goBack() },
+                Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { goBack() },
                 contentAlignment = Alignment.Center,
-            ) { SkinIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
             Spacer(Modifier.width(10.dp))
             Text(
                 place?.title ?: country?.let { arabCountries[it] ?: it } ?: stringResource(R.string.radio_title),
@@ -153,7 +153,7 @@ fun RadioScreen(onBack: () -> Unit) {
                 Text(stringResource(R.string.radio_favorites))
             }
             Spacer(Modifier.width(8.dp))
-            Globe(lat = globeLat, lon = globeLon, size = responsiveDp(64.dp, 80.dp, 112.dp, 136.dp))
+            Globe(lat = globeLat, lon = globeLon, size = 96.dp)
         }
         Spacer(Modifier.height(10.dp))
 
@@ -166,27 +166,23 @@ fun RadioScreen(onBack: () -> Unit) {
             place != null -> StationList(stations, api, favs = favs.map { it.id }.toSet(), onPlay = { RadioPlayer.play(ctx, it) }) {
                 favs = api.favorites()
             }
-            country != null -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(places.filter { it.country == country }) { p ->
+            country != null -> MediaRail(places.filter { it.country == country }) { _, p ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B1F2A))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A))
                             .clickable { place = p }.padding(12.dp),
                     ) {
                         Text(p.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${p.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
             }
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(countries) { (name, count) ->
+            else -> MediaRail(countries) { _, (name, count) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B1F2A))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A))
                             .clickable { country = name }.padding(12.dp),
                     ) {
                         Text(arabCountries[name] ?: name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("$count", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
             }
         }
 
@@ -197,9 +193,9 @@ fun RadioScreen(onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(item.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                SkinIcon(Icons.Default.Pause, null, Modifier.size(22.dp).clickable { RadioPlayer.stop() })
+                Icon(Icons.Default.Pause, null, Modifier.size(22.dp).clickable { RadioPlayer.stop() })
                 Spacer(Modifier.width(12.dp))
-                SkinIcon(Icons.Default.Stop, stringResource(R.string.radio_stop), Modifier.size(22.dp).clickable { RadioPlayer.stop() })
+                Icon(Icons.Default.Stop, stringResource(R.string.radio_stop), Modifier.size(22.dp).clickable { RadioPlayer.stop() })
             }
         }
     }
@@ -217,11 +213,10 @@ private fun StationList(
         Text(stringResource(R.string.radio_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(items, key = { it.id }) { s ->
+    MediaRail(items, key = { it.id }) { _, s ->
             val fav = s.id in favs
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B1F2A))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A))
                     .clickable { onPlay(s) }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -229,13 +224,12 @@ private fun StationList(
                     Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     Text(s.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                SkinIcon(
+                Icon(
                     if (fav) Icons.Default.Star else Icons.Default.StarBorder, null,
                     Modifier.size(24.dp).clickable { api.toggleFavorite(s); onFavChanged() },
                     tint = if (fav) Color(0xFFF5B301) else Color.White,
                 )
             }
-        }
     }
 }
 

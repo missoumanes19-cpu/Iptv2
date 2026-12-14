@@ -87,12 +87,12 @@ fun DownloadsScreen(onBack: () -> Unit) {
         )
     }
 
-    Column(Modifier.fillMaxSize().padding(LocalResponsiveMetrics.current.contentPadding)) {
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(responsiveDp(48.dp, 52.dp, 64.dp, 72.dp)).clip(RoundedCornerShape(22.dp)).clickable(onClick = onBack),
+                Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
-            ) { SkinIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
             Spacer(Modifier.size(10.dp))
             Text(stringResource(R.string.downloads_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
@@ -110,10 +110,8 @@ fun DownloadsScreen(onBack: () -> Unit) {
                 Text(stringResource(R.string.downloads_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(items, key = { it.id }) { d ->
+            MediaRail(items, key = { it.id }, width = 360.dp, spacing = 8.dp) { _, d ->
                     DownloadRow(d, onPlay = { playDownload(ctx, d) }, onSubs = { pickFor = d })
-                }
             }
         }
     }
@@ -122,7 +120,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
 @Composable
 private fun DownloadRow(d: DownloadItem, onPlay: () -> Unit, onSubs: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B1F2A)).padding(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A)).padding(12.dp),
     ) {
         Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
         Text(
@@ -173,8 +171,8 @@ private fun statusText(d: DownloadItem): String = when (d.status) {
 }
 
 private fun fmtSize(bytes: Long): String =
-    if (bytes >= 1L shl 30) "%.2f GB".format(java.util.Locale.US, bytes / (1L shl 30).toDouble())
-    else "%d MB".format(java.util.Locale.US, bytes shr 20)
+    if (bytes >= 1L shl 30) "%.2f GB".format(bytes / (1L shl 30).toDouble())
+    else "%d MB".format(bytes shr 20)
 
 /** Plays a finished download from its local file, without the network. */
 private fun playDownload(ctx: Context, d: DownloadItem) {

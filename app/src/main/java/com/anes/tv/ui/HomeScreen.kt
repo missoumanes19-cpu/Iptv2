@@ -23,12 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -92,8 +86,6 @@ import com.anes.tv.R
 import com.anes.tv.data.Channel
 import com.anes.tv.data.Kind
 import com.anes.tv.data.ProfileType
-import com.anes.tv.features.DownloadQueue
-import android.widget.Toast
 import kotlinx.coroutines.delay
 
 /**
@@ -138,13 +130,11 @@ fun HomeScreen(
     onFfmpeg: () -> Unit = {},
     onRadio: () -> Unit = {},
 ) {
+    val palette = LocalPalette.current
     var section by rememberSaveable { mutableStateOf(HomeSection.MENU) }
     var category by rememberSaveable { mutableStateOf(CAT_ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     val active by vm.active.collectAsStateWithLifecycle()
-    val fallbackPalette by vm.palette.collectAsStateWithLifecycle()
-    val fallbackStyle by vm.uiStyle.collectAsStateWithLifecycle()
-    val designKey = when (section) { HomeSection.MENU -> "home"; HomeSection.MOVIES -> "movies"; HomeSection.SERIES -> "series"; HomeSection.LIVE -> "live" }
 
     BackHandler(enabled = section != HomeSection.MENU) { section = HomeSection.MENU }
 
@@ -156,9 +146,7 @@ fun HomeScreen(
         query = ""
     }
 
-    IndependentDesign(designKey, fallbackPalette, fallbackStyle) {
-    val palette = LocalPalette.current
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(palette.homeGrad))) {
+    Box(Modifier.fillMaxSize().background(if (LocalUiStyle.current == "horizon") SolidColor(night) else Brush.verticalGradient(palette.homeGrad))) {
         if (section == HomeSection.MENU) {
             HomeMenu(vm, go, onServers, onSettings, onExit, onPlay, onSearch, onDownloads, onDiagnostics, onFfmpeg, onRadio)
         } else {
@@ -170,12 +158,11 @@ fun HomeScreen(
             )
         }
     }
-    }
 }
 
 // ============================ main menu ============================
 
-private class Tile(
+internal class Tile(
     val icon: ImageVector,
     val label: String,
     val big: Boolean = false,
@@ -221,6 +208,20 @@ private fun HomeMenu(
     val reload = Tile(Icons.Default.Refresh, stringResource(R.string.tile_reload), flat = true, hue = 160) { vm.reload() }
     val exit = Tile(Icons.AutoMirrored.Filled.ExitToApp, stringResource(R.string.tile_exit), flat = true, hue = 0, onClick = onExit)
 
+    if (LocalUiStyle.current == "horizon" || LocalUiStyle.current == "arena") {
+        val resume = last?.let { channel ->
+            Tile(Icons.Default.History, stringResource(R.string.last_channel) + ": " + channel.name) {
+                onPlay(listOf(channel), 0)
+            }
+        }
+        val shortcuts = listOf(search, settings)
+        val destinations = listOf(movies, series, radio, favorites)
+        val tools = listOf(server, downloads, reload, diagnostics, ffmpeg, exit)
+        if (LocalUiStyle.current == "arena") ArenaMenu(active?.name, live, shortcuts, destinations, resume, tools)
+        else HorizonMenu(active?.name, live, shortcuts, destinations, resume, tools)
+        return
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 640.dp
         Column(Modifier.fillMaxSize()) {
@@ -229,7 +230,7 @@ private fun HomeMenu(
                 if (last != null) {
                     TvCard({ onPlay(listOf(last), 0) }, shape = RoundedCornerShape(20.dp), background = PanelBg, modifier = Modifier.weight(1f, fill = false)) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SkinIcon(Icons.Default.History, null, Modifier.size(16.dp))
+                            Icon(Icons.Default.History, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 stringResource(R.string.last_channel) + ": " + last.name,
@@ -248,7 +249,7 @@ private fun HomeMenu(
                 active?.let { Text(it.name, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .72f), fontSize = 12.sp, maxLines = 1) }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Image(painterResource(R.drawable.logo), null, Modifier.size(if (LocalIsTv.current) 104.dp else 84.dp))
+                Image(painterResource(R.drawable.logo), null, Modifier.size(84.dp))
             }
 
             if (wide) {
@@ -268,19 +269,19 @@ private fun HomeMenu(
                         }
                     }
                     Column(Modifier.weight(4f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        listOf(diagnostics, settings, reload, exit).forEach { MenuTile(it, Modifier.weight(1f).fillMaxWidth()) }
+                        listOf(search, diagnostics, ffmpeg, settings, reload, exit).forEach { MenuTile(it, Modifier.weight(1f).fillMaxWidth()) }
                     }
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = responsiveDp(148.dp, 184.dp, 250.dp, 310.dp)),
+                    columns = GridCells.Fixed(2),
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(LocalResponsiveMetrics.current.contentPadding),
-                    horizontalArrangement = Arrangement.spacedBy(LocalResponsiveMetrics.current.cardGap),
-                    verticalArrangement = Arrangement.spacedBy(LocalResponsiveMetrics.current.cardGap),
+                    contentPadding = PaddingValues(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(listOf(live, movies, series, radioBig, server, settings, reload, exit)) { t ->
-                        MenuTile(t, Modifier.aspectRatio(if (LocalIsTv.current) 1.7f else 1.35f))
+                        MenuTile(t, Modifier.aspectRatio(1.5f))
                     }
                 }
             }
@@ -296,8 +297,11 @@ private fun HomeMenu(
 private fun MenuTile(t: Tile, modifier: Modifier) {
     val p = LocalPalette.current
     var focused by remember { mutableStateOf(false) }
-    val shape = uiPanelShape()
+    val shape = RoundedCornerShape(10.dp)
+    // Launcher style: each tile has its own colour gradient (hue from the Flutter launcher).
+    val launcher = LocalUiStyle.current == "launcher" && t.hue >= 0
     val fill = when {
+        launcher -> Brush.linearGradient(listOf(Color.hsl(t.hue.toFloat(), .65f, .45f), Color.hsl(((t.hue + 40) % 360).toFloat(), .60f, .22f)))
         t.flat -> Brush.linearGradient(listOf(PanelBg, PanelBg))
         else -> Brush.linearGradient(p.tileGrad)
     }
@@ -306,23 +310,23 @@ private fun MenuTile(t: Tile, modifier: Modifier) {
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
             .background(fill)
-            .border(if (focused) (if (LocalIsTv.current) 4.dp else 2.5.dp) else 1.dp, if (focused) p.accent2 else Color(0x1FFFFFFF), shape)
+            .border(if (focused) 2.5.dp else 1.dp, if (focused) p.accent2 else Color(0x1FFFFFFF), shape)
             .clickable(onClick = t.onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (t.flat) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkinIcon(t.icon, null, Modifier.size(22.dp), tint = Color.White)
+                Icon(t.icon, null, Modifier.size(22.dp), tint = Color.White)
                 Spacer(Modifier.width(8.dp))
                 Text(t.label, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                SkinIcon(t.icon, null, Modifier.size(if (t.big) { if (LocalIsTv.current) 88.dp else 76.dp } else if (LocalIsTv.current) 38.dp else 30.dp), tint = Color.White)
+                Icon(t.icon, null, Modifier.size(if (t.big) 76.dp else 30.dp), tint = Color.White)
                 Spacer(Modifier.height(if (t.big) 14.dp else 4.dp))
                 Text(
                     t.label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    fontSize = if (t.big) { if (LocalIsTv.current) 26.sp else 22.sp } else if (LocalIsTv.current) 17.sp else 14.sp, lineHeight = if (t.big) 34.sp else 22.sp,
+                    fontSize = if (t.big) 22.sp else 14.sp, lineHeight = if (t.big) 30.sp else 20.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -356,7 +360,11 @@ private fun HomeBrowser(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 640.dp
         Column(Modifier.fillMaxSize()) {
-            TopTabs(section, onSection, query, onQuery, wide)
+            if (LocalUiStyle.current == "horizon") {
+                androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) {
+                    Box(Modifier.padding(8.dp)) { TopTabs(section, onSection, query, onQuery, wide) }
+                }
+            } else TopTabs(section, onSection, query, onQuery, wide)
             Box(Modifier.fillMaxWidth().height(2.dp).background(Divider))
             when {
                 !hasServer -> MessageBox(
@@ -380,6 +388,11 @@ private fun TopTabs(section: HomeSection, onSection: (HomeSection) -> Unit, quer
     @Composable
     fun Tab(label: Int, target: HomeSection) {
         val on = section == target
+        if (LocalUiStyle.current == "horizon") {
+            HorizonTab(stringResource(label), on, horizonIcons.getOrNull(target.ordinal - 1)) { onSection(target) }
+            Spacer(Modifier.width(6.dp))
+            return
+        }
         TvCard({ onSection(target) }, shape = RectangleShape, background = Color.Transparent) {
             Text(
                 stringResource(label), Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -406,7 +419,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Mod
         modifier.height(38.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x1AFFFFFF)).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SkinIcon(Icons.Default.Search, null, Modifier.size(20.dp))
+        Icon(Icons.Default.Search, null, Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
@@ -436,7 +449,6 @@ private fun Panes(
     onOpenSeries: (Channel) -> Unit,
     onPlay: (List<Channel>, Int) -> Unit,
 ) {
-    val context = LocalContext.current
     val lblRecent = stringResource(R.string.cat_recent)
     val lblAll = stringResource(R.string.all_categories)
     val lblFav = stringResource(R.string.tab_favorites)
@@ -468,20 +480,6 @@ private fun Panes(
     var selKey by remember(section, category) { mutableStateOf<String?>(null) }
     val cur = shown.firstOrNull { it.favKey == selKey } ?: shown.firstOrNull()
 
-    fun enqueueDownload(ch: Channel) {
-        if (ch.kind == Kind.LIVE) {
-            Toast.makeText(context, "التنزيل متاح للأفلام والحلقات فقط", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val result = runCatching { DownloadQueue.enqueue(ch.name, ch.url) }
-        val message = when {
-            result.isFailure -> result.exceptionOrNull()?.message ?: "تعذر بدء التنزيل"
-            result.getOrNull() == true -> "أُضيف إلى قائمة التنزيلات"
-            else -> "هذا العنصر موجود في قائمة التنزيلات"
-        }
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-    }
-
     fun play(ch: Channel, index: Int) {
         when (ch.kind) {
             Kind.SERIES -> onOpenSeries(ch)
@@ -490,10 +488,39 @@ private fun Panes(
         }
     }
 
-
-    // ---- category rail (side)
-    val rail: @Composable (Modifier) -> Unit = { m ->
-        LazyColumn(m, contentPadding = PaddingValues(6.dp)) {
+    if (LocalUiStyle.current == "horizon") {
+        Column(Modifier.fillMaxSize().background(night)) {
+            androidx.compose.runtime.key(section) {
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(cats.size) { i ->
+                        val (id, label, count) = cats[i]
+                        HorizonTab("$label  ·  $count", id == category) { onCategory(id) }
+                    }
+                }
+            }
+            if (shown.isEmpty()) MessageBox(stringResource(R.string.no_results))
+            else androidx.compose.runtime.key(section, category, query) {
+                val live = section == HomeSection.LIVE
+                androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    itemsIndexed(shown) { i, ch ->
+                        TvCard({ play(ch, i) }, Modifier.width(if (live) 202.dp else 148.dp).fillMaxHeight(), onLongClick = { vm.toggleFavorite(ch) }) {
+                            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    RemoteImage(ch.logo, Modifier.fillMaxSize().padding(if (live) 16.dp else 0.dp), if (live) ContentScale.Fit else ContentScale.Crop, horizonIcons[section.ordinal - 1])
+                                    if (ch.favKey in favKeys) Icon(horizonIcons.last(), stringResource(R.string.tab_favorites), Modifier.align(Alignment.TopEnd).background(night, CircleShape).padding(6.dp), tint = aqua)
+                                }
+                                Text(ch.name, Modifier.padding(10.dp), color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+    Row(Modifier.fillMaxSize()) {
+        // ---- categories
+        LazyColumn(Modifier.width(if (wide) 180.dp else 110.dp).fillMaxHeight(), contentPadding = PaddingValues(6.dp)) {
             items(cats.size) { i ->
                 val (key, label, count) = cats[i]
                 val on = key == category
@@ -508,72 +535,87 @@ private fun Panes(
                 }
             }
         }
-    }
-    // ---- browser (one layout)
-    val listBrowser: @Composable (Modifier) -> Unit = { m ->
-        // Phones and tablets get compact rows so more items fit on screen; the TV keeps the large rows.
-        val tvSize = LocalIsTv.current
-        val rowH = if (tvSize) 54.dp else 40.dp
-        val thumb = if (tvSize) 38.dp else 28.dp
-        val numW = if (tvSize) 28.dp else 22.dp
-        val numSize = if (tvSize) 12.sp else 11.sp
-        val titleSize = if (tvSize) 14.sp else 13.sp
-        val starSize = if (tvSize) 16.dp else 12.dp
-        val gap = if (tvSize) 5.dp else 3.dp
-        val pad = if (tvSize) 9.dp else 7.dp
-        LazyColumn(m, contentPadding = PaddingValues(horizontal = 7.dp, vertical = if (tvSize) 8.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
-            itemsIndexed(shown) { i, ch ->
-                val on = cur != null && ch.favKey == cur.favKey
-                TvCard(
-                    onClick = { if (!wide || on) play(ch, i) else selKey = ch.favKey },
-                    modifier = Modifier.fillMaxWidth().height(rowH),
-                    minHeight = if (tvSize) null else rowH,
-                    onLongClick = { vm.toggleFavorite(ch) },
-                    shape = RoundedCornerShape(if (tvSize) 12.dp else 10.dp),
-                    background = if (on) Color(0x663A5273) else PanelBg,
-                ) {
-                    Row(Modifier.padding(horizontal = pad).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}", Modifier.width(numW), fontSize = numSize, color = if (on) Gold else Color(0xB3FFFFFF), maxLines = 1)
-                        RemoteImage(ch.logo, Modifier.size(thumb).clip(RoundedCornerShape(if (tvSize) 8.dp else 6.dp)).background(Color(0x42000000)), fallback = kindIcon(ch.kind))
-                        Spacer(Modifier.width(if (tvSize) 10.dp else 8.dp))
-                        Text(ch.name, Modifier.weight(1f), fontSize = titleSize, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) Gold else MaterialTheme.colorScheme.onSurface)
-                        if (ch.favKey in favKeys) SkinIcon(Icons.Default.Star, null, Modifier.size(starSize), tint = Gold)
+        Box(Modifier.width(2.dp).fillMaxHeight().background(Divider))
+
+        // ---- content browser: the interface style decides the look for live, movies and series alike
+        if (LocalUiStyle.current in setOf("classic", "minimal")) {
+            LazyColumn(
+                Modifier.weight(if (wide) 4f else 1f).fillMaxHeight(),
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                itemsIndexed(shown) { i, ch ->
+                    val on = cur != null && ch.favKey == cur.favKey
+                    TvCard(
+                        onClick = { if (!wide || on) play(ch, i) else selKey = ch.favKey },
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        onLongClick = { vm.toggleFavorite(ch) },
+                        shape = RoundedCornerShape(12.dp),
+                        background = if (on) Color(0x663A5273) else PanelBg,
+                    ) {
+                        Row(Modifier.padding(horizontal = 9.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${i + 1}", Modifier.width(28.dp), fontSize = 12.sp, color = if (on) Gold else Color(0xB3FFFFFF), maxLines = 1)
+                            RemoteImage(ch.logo, Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x42000000)), fallback = kindIcon(ch.kind))
+                            Spacer(Modifier.width(10.dp))
+                            Text(ch.name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) Gold else MaterialTheme.colorScheme.onSurface)
+                            if (ch.favKey in favKeys) Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = if (wide) 126.dp else 104.dp),
+                modifier = Modifier.weight(if (wide) 4f else 1f).fillMaxHeight(),
+                contentPadding = PaddingValues(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(shown) { ch ->
+                    val index = shown.indexOfFirst { it.favKey == ch.favKey }.coerceAtLeast(0)
+                    val on = cur != null && ch.favKey == cur.favKey
+                    TvCard(
+                        onClick = { if (!wide || on) play(ch, index) else selKey = ch.favKey },
+                        onLongClick = { vm.toggleFavorite(ch) },
+                        shape = RoundedCornerShape(13.dp),
+                        background = if (on) Color(0x663A5273) else PanelBg,
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)).background(Color(0xFF171D28)), contentAlignment = Alignment.Center) {
+                                RemoteImage(ch.logo, Modifier.fillMaxSize(), ContentScale.Crop, kindIcon(ch.kind))
+                                if (ch.favKey in favKeys) {
+                                    Icon(Icons.Default.Star, null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp), tint = Gold)
+                                }
+                            }
+                            Text(ch.name, Modifier.fillMaxWidth(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
+                                color = if (on) Gold else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Start)
+                        }
                     }
                 }
             }
         }
-    }
 
-    val browser: @Composable (Modifier) -> Unit = { m -> listBrowser(m) }
-
-    val preview: @Composable (Modifier) -> Unit = { m ->
-        if (cur == null) {
-            Box(m, contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.pick_channel), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            Preview(
-                vm, cur, cur.favKey in favKeys,
-                onPlay = { play(cur, shown.indexOfFirst { it.favKey == cur.favKey }.coerceAtLeast(0)) },
-                modifier = m,
-            )
-        }
-    }
-
-    Row(Modifier.fillMaxSize()) {
-        rail(Modifier.width(if (wide) 180.dp else 110.dp).fillMaxHeight())
-        Box(Modifier.width(2.dp).fillMaxHeight().background(Divider))
-        browser(Modifier.weight(if (wide) 4f else 1f).fillMaxHeight())
+        // ---- preview (wide screens only)
         if (wide) {
             Box(Modifier.width(2.dp).fillMaxHeight().background(Divider))
-            preview(Modifier.weight(5f).fillMaxHeight())
+            if (cur == null) {
+                Box(Modifier.weight(5f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.pick_channel), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                Preview(
+                    vm, cur, cur.favKey in favKeys,
+                    onPlay = { play(cur, shown.indexOfFirst { it.favKey == cur.favKey }.coerceAtLeast(0)) },
+                    modifier = Modifier.weight(5f).fillMaxHeight(),
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> Unit, modifier: Modifier) {
-    val context = LocalContext.current
     val epgState by vm.epg.collectAsStateWithLifecycle()
     LaunchedEffect(ch.favKey) {
         delay(300) // don't hit the server while the user is still scrolling with the remote
@@ -592,7 +634,7 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
             if (ch.logo.isNotBlank()) {
                 RemoteImage(ch.logo, Modifier.fillMaxSize().padding(18.dp), ContentScale.Fit, kindIcon(ch.kind))
             }
-            SkinIcon(Icons.Default.PlayCircleFilled, null, Modifier.size(56.dp), tint = Color(0xB3FFFFFF))
+            Icon(Icons.Default.PlayCircleFilled, null, Modifier.size(56.dp), tint = Color(0xB3FFFFFF))
         }
         Column(
             Modifier.fillMaxWidth().weight(1f).background(Color(0x42000000)).verticalScroll(rememberScrollState()).padding(14.dp),
@@ -619,13 +661,6 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
                     stringResource(if (fav) R.string.fav_remove else R.string.fav_add),
                     filled = false,
                 ) { vm.toggleFavorite(ch) }
-                if (ch.kind != Kind.LIVE) {
-                    ActionButton(Icons.Default.Download, "تنزيل", filled = false) {
-                        val added = runCatching { DownloadQueue.enqueue(ch.name, ch.url) }
-                        val msg = if (added.getOrDefault(false)) "أُضيف إلى قائمة التنزيلات" else added.exceptionOrNull()?.message ?: "العنصر موجود في التنزيلات"
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                    }
-                }
             }
         }
     }
@@ -633,14 +668,14 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
 
 private fun hm(epochSec: Long): String {
     val c = java.util.Calendar.getInstance().apply { timeInMillis = epochSec * 1000 }
-    return "%02d:%02d".format(java.util.Locale.US, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
+    return "%02d:%02d".format(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
 }
 
 @Composable
 private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
     TvCard(onClick = onClick, modifier = Modifier.size(40.dp), shape = CircleShape, background = PanelBg) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            SkinIcon(icon, description, Modifier.size(20.dp))
+            Icon(icon, description, Modifier.size(20.dp))
         }
     }
 }

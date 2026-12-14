@@ -31,7 +31,7 @@ fun LanguageScreen(onPick: (String) -> Unit) {
     val languages = listOf("ar" to "العربية", "en" to "English", "fr" to "Français")
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF150F2E), Color(0xFF2F1F66))))
+            .background(Brush.verticalGradient(if (LocalUiStyle.current == "horizon") listOf(night, deck) else listOf(Color(0xFF150F2E), Color(0xFF2F1F66))))
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -49,14 +49,11 @@ fun LanguageScreen(onPick: (String) -> Unit) {
             languages.forEach { (tag, label) ->
                 TvCard(
                     onClick = { onPick(tag) },
-                    modifier = Modifier.width(220.dp).height(120.dp),
+                    modifier = if (LocalUiStyle.current == "horizon") Modifier.weight(1f).height(88.dp) else Modifier.width(220.dp).height(120.dp),
                     shape = RoundedCornerShape(16.dp),
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            LanguageFlag(tag, Modifier.width(58.dp).height(38.dp))
-                            Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        }
+                        Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                 }
             }

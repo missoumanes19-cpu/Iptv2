@@ -11,6 +11,6 @@ class ExternalPlayerService(private val context: Context) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return try { context.startActivity(Intent.createChooser(intent, "تشغيل باستخدام")); true }
-        catch (ignored: Exception) { false }
+        catch (_: Exception) { false }
     }
 }

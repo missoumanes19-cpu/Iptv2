@@ -78,10 +78,10 @@ private fun customPalette(id: String): AppPalette? {
         val base = Color(android.graphics.Color.parseColor("#${parts[2]}"))
         val h = FloatArray(3).also { ColorUtils.colorToHSL(accent.toArgb(), it) }[0]
         AppPalette("custom", "مخصص", "Custom", accent, hsl(h, .75f, .64f), hsl(h, .85f, .78f), hsl(h, .45f, .18f), base)
-    } catch (ignored: Exception) { null }
+    } catch (_: Exception) { null }
 }
 
-fun paletteById(id: String): AppPalette = customPalette(id) ?: allPalettes.firstOrNull { it.id == id } ?: allPalettes.first { it.id == "red" }
+fun paletteById(id: String): AppPalette = customPalette(id) ?: allPalettes.firstOrNull { it.id == id } ?: allPalettes.first()
 fun customPaletteId(accentHex: String, backgroundHex: String): String = "custom_${accentHex.filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.uppercase()}_${backgroundHex.filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.uppercase()}"
 
 val LocalPalette = staticCompositionLocalOf { allPalettes.first() }

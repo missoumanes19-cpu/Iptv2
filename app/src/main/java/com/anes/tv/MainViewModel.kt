@@ -46,13 +46,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx get() = getApplication<Application>()
 
     val profiles = MutableStateFlow(store.profiles())
-
-    /** A server waiting for its PIN; the dialog in AnesApp reads it. */
-    val pinRequest = MutableStateFlow<PinRequest?>(null)
-    /** PINs entered this session (server key -> PIN); a PIN changed in the JSON is asked again. */
-    private val unlocked = HashMap<String, String>()
-
-    class PinRequest(val profile: Profile, val onDone: () -> Unit)
     val active = MutableStateFlow<Profile?>(null)
     val sections = MutableStateFlow<Map<Kind, Section>>(emptyMap())
     val favorites = MutableStateFlow(store.favorites())
@@ -90,7 +83,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         val key = store.activeKey
-        profiles.value.firstOrNull { it.key == key }?.let { requestActivate(it) }
+        profiles.value.firstOrNull { it.key == key }?.let { activate(it) }
     }
 
     fun clearMessage() { message.value = null }
@@ -111,31 +104,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         sections.value = emptyMap()
         seriesState.value = null
         load(Kind.LIVE)
-    }
-
-    /** Opens a server now, or asks for its PIN first when the JSON gives it one and it is not unlocked yet. */
-    fun requestActivate(p: Profile, onDone: () -> Unit = {}) {
-        if (p.pin.isBlank() || unlocked[p.key] == p.pin) {
-            activate(p)
-            onDone()
-        } else {
-            pinRequest.value = PinRequest(p, onDone)
-        }
-    }
-
-    /** True when the PIN is right; the server then opens for this session. */
-    fun submitPin(input: String): Boolean {
-        val req = pinRequest.value ?: return true
-        if (input.trim() != req.profile.pin) return false
-        unlocked[req.profile.key] = req.profile.pin
-        pinRequest.value = null
-        activate(req.profile)
-        req.onDone()
-        return true
-    }
-
-    fun cancelPin() {
-        pinRequest.value = null
     }
 
     private fun saveAndActivate(p: Profile) {
@@ -204,16 +172,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (httpUrl.scheme != "https") throw MessageError("استخدم رابط HTTPS آمن لملف الإعدادات")
         val json = repo.client.fetchText(httpUrl)
         val parsed = RemoteServerConfig.parse(json, source)
-        // Servers removed or changed in the JSON leave the list; manual servers are never touched.
-        val wanted = parsed.profiles.map { it.key }.toSet()
-        val previous = store.remoteKeys(source)
-        store.profiles().filter { it.key in previous && it.key !in wanted }.forEach { deleteProfile(it) }
         parsed.profiles.forEach { store.saveProfile(it) }
-        store.setRemoteKeys(source, wanted)
         profiles.value = store.profiles()
         if (active.value == null) {
             val first = parsed.profiles.firstOrNull()
-            if (first != null) requestActivate(first)
+            if (first != null) activate(first)
         }
         message.value = "تم تحميل ${parsed.profiles.size} سيرفر من ${parsed.serverName}"
         onSuccess()
@@ -235,7 +198,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) name = c.getString(0)
             }
-        } catch (ignored: Exception) {
+        } catch (_: Exception) {
         }
         return name?.substringBeforeLast('.') ?: "M3U"
     }
@@ -307,6 +270,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setPalette(id: String) {
         store.paletteId = id
         palette.value = id
+    }
+
+    fun setUiStyle(style: String) {
+        val safe = style.takeIf { it in setOf("horizon", "arena", "cinematic", "modern", "classic", "minimal", "launcher") } ?: "cinematic"
+        store.uiStyle = safe
+        uiStyle.value = safe
     }
 
     /** Re-download everything that was loaded (or at least the live list), bypassing the cache. */
