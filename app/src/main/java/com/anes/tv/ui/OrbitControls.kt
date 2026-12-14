@@ -4,7 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,10 +71,10 @@ internal fun OrbitControls(d: ChromeData, a: ChromeActions) {
             val start = d.curIndex.coerceIn(0, d.channels.lastIndex)
             val state = rememberLazyListState(start)
             LaunchedEffect(start) { state.scrollToItem(start) }
-            LazyRow(Modifier.fillMaxWidth().background(night.copy(.88f), RoundedCornerShape(18.dp)), state = state, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(10.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().background(night.copy(.88f), RoundedCornerShape(18.dp)), state = state, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(10.dp)) {
                 itemsIndexed(d.channels) { index, ch ->
                     if (index == start) LaunchedEffect(index) { queue.requestFocus() }
-                    TvCard({ a.onPlayIndex(index) }, Modifier.width(184.dp).then(if (index == start) Modifier.focusRequester(queue) else Modifier), selected = index == start, background = deck) {
+                    TvCard({ a.onPlayIndex(index) }, Modifier.fillMaxWidth().then(if (index == start) Modifier.focusRequester(queue) else Modifier), selected = index == start, background = deck) {
                         Text(ch.name, Modifier.padding(14.dp), color = if (index == start) aqua else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

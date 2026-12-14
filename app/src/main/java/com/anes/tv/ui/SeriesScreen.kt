@@ -82,7 +82,7 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
                 ) {
                     seasons.forEach { name -> NavChip(name, null, name == season) { picked = name } }
                 }
-                MediaRail(eps, spacing = 10.dp, padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) { i, ep ->
+                MediaRail(eps, vertical = true, spacing = if (LocalUiStyle.current == "horizon") 4.dp else 10.dp, padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) { i, ep ->
                         ChannelRow(ep, favorites.any { it.favKey == ep.favKey }, { onPlay(eps, i) }, { vm.toggleFavorite(ep) })
                 }
             }

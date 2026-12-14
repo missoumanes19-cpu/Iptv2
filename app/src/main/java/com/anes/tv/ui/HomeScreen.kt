@@ -385,14 +385,30 @@ private fun HomeBrowser(
 
 @Composable
 private fun TopTabs(section: HomeSection, onSection: (HomeSection) -> Unit, query: String, onQuery: (String) -> Unit, wide: Boolean) {
+    if (LocalUiStyle.current == "horizon") {
+        val tabs = listOf(R.string.tab_home, R.string.tab_live, R.string.tab_movies, R.string.tab_series)
+        @Composable fun Buttons(modifier: Modifier) {
+            Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                tabs.forEachIndexed { i, label ->
+                    val target = HomeSection.values()[i]
+                    TvCard({ onSection(target) }, Modifier.weight(1f).height(48.dp), selected = section == target, shape = RoundedCornerShape(12.dp)) {
+                        Text(stringResource(label), Modifier.align(Alignment.Center), color = if (section == target) aqua else Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        if (wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Buttons(Modifier.weight(1f))
+            SearchField(query, onQuery, Modifier.width(165.dp))
+        } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Buttons(Modifier.fillMaxWidth())
+            SearchField(query, onQuery, Modifier.fillMaxWidth())
+        }
+        return
+    }
     @Composable
     fun Tab(label: Int, target: HomeSection) {
         val on = section == target
-        if (LocalUiStyle.current == "horizon") {
-            HorizonTab(stringResource(label), on, horizonIcons.getOrNull(target.ordinal - 1)) { onSection(target) }
-            Spacer(Modifier.width(6.dp))
-            return
-        }
         TvCard({ onSection(target) }, shape = RectangleShape, background = Color.Transparent) {
             Text(
                 stringResource(label), Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -489,27 +505,30 @@ private fun Panes(
     }
 
     if (LocalUiStyle.current == "horizon") {
-        Column(Modifier.fillMaxSize().background(night)) {
+        Row(Modifier.fillMaxSize().background(night).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             androidx.compose.runtime.key(section) {
-                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(Modifier.width(if (wide) 180.dp else 108.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(cats.size) { i ->
                         val (id, label, count) = cats[i]
-                        HorizonTab("$label  ·  $count", id == category) { onCategory(id) }
+                        TvCard({ onCategory(id) }, Modifier.fillMaxWidth().height(48.dp), selected = id == category, shape = RoundedCornerShape(10.dp)) {
+                            Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(label, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (id == category) aqua else Color.White)
+                                Text(count.toString(), Modifier.padding(start = 3.dp), fontSize = 13.sp, color = aqua)
+                            }
+                        }
                     }
                 }
             }
             if (shown.isEmpty()) MessageBox(stringResource(R.string.no_results))
             else androidx.compose.runtime.key(section, category, query) {
                 val live = section == HomeSection.LIVE
-                androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     itemsIndexed(shown) { i, ch ->
-                        TvCard({ play(ch, i) }, Modifier.width(if (live) 202.dp else 148.dp).fillMaxHeight(), onLongClick = { vm.toggleFavorite(ch) }) {
-                            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.weight(1f).fillMaxWidth()) {
-                                    RemoteImage(ch.logo, Modifier.fillMaxSize().padding(if (live) 16.dp else 0.dp), if (live) ContentScale.Fit else ContentScale.Crop, horizonIcons[section.ordinal - 1])
-                                    if (ch.favKey in favKeys) Icon(horizonIcons.last(), stringResource(R.string.tab_favorites), Modifier.align(Alignment.TopEnd).background(night, CircleShape).padding(6.dp), tint = aqua)
-                                }
-                                Text(ch.name, Modifier.padding(10.dp), color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                        TvCard({ play(ch, i) }, Modifier.fillMaxWidth(), onLongClick = { vm.toggleFavorite(ch) }, shape = RoundedCornerShape(10.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                RemoteImage(ch.logo, Modifier.width(38.dp).height(if (live) 38.dp else 48.dp).clip(RoundedCornerShape(6.dp)), if (live) ContentScale.Fit else ContentScale.Crop, kindIcon(ch.kind))
+                                Text(ch.name, Modifier.weight(1f), color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (ch.favKey in favKeys) Icon(Icons.Default.Star, stringResource(R.string.tab_favorites), Modifier.size(18.dp), tint = aqua)
                             }
                         }
                     }

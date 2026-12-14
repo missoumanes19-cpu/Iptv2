@@ -33,35 +33,38 @@ private val covers = listOf(R.drawable.cover_0, R.drawable.cover_1, R.drawable.c
 @Composable
 internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, sections: List<Tile>, resume: Tile?, tools: List<Tile>) {
     BoxWithConstraints(Modifier.fillMaxSize().background(night)) {
-        val compact = maxHeight < 420.dp
-        val gap = if (compact) 8.dp else 14.dp
-        val padding = if (compact) 12.dp else 24.dp
+        val compact = maxHeight < 460.dp || maxWidth < 800.dp
+        val gap = if (compact) 4.dp else 14.dp
+        val padding = if (compact) 6.dp else 24.dp
         val available = maxWidth - padding * 2
-        val cardWidth = ((available - gap * 4) / 5).coerceAtLeast(108.dp)
-        val height = (maxHeight - padding * 2 - gap * 2 - 104.dp).coerceIn(142.dp, cardWidth * 2.55f)
+        val cardWidth = ((available - gap * 4) / 5)
+        val height = (maxHeight - padding * 2 - gap * 2 - (if (available < 720.dp) 148.dp else 100.dp)).coerceIn(104.dp, (cardWidth * 2.55f).coerceAtLeast(144.dp))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), verticalArrangement = Arrangement.spacedBy(gap)) {
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Image(painterResource(R.drawable.logo), null, Modifier.size(44.dp))
-                Text("ANES TV", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Image(painterResource(R.drawable.logo), null, Modifier.size(if (compact) 30.dp else 44.dp))
+                Text("ANES TV", color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 18.sp)
                 Text(server.orEmpty(), Modifier.weight(1f), color = aqua, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                resume?.let { Shortcut(it, Icons.Outlined.Restore, Modifier.widthIn(max = available * .28f), compact) }
+                resume?.let { Shortcut(it, Icons.Outlined.Restore, if (compact) Modifier.size(46.dp) else Modifier.widthIn(max = available * .28f), compact) }
                 actions.forEachIndexed { i, t -> Shortcut(t, if (i == 0) Icons.Outlined.ManageSearch else Icons.Outlined.Tune, Modifier.size(46.dp), true) }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 (listOf(live) + sections).forEachIndexed { i, tile ->
-                    TvCard(tile.onClick, Modifier.size(cardWidth, height), shape = RoundedCornerShape(18.dp)) {
+                    TvCard(tile.onClick, Modifier.weight(1f).height(height), shape = RoundedCornerShape(if (compact) 10.dp else 18.dp)) {
                         Image(painterResource(covers[i]), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .43f to Color.Transparent, 1f to night)))
                         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 10.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Icon(horizonIcons[i], null, Modifier.size(if (compact) 24.dp else 34.dp), tint = aqua)
-                            Text(tile.label, fontSize = if (compact) 15.sp else 20.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tile.label, fontSize = if (compact) 14.sp else 20.sp, lineHeight = if (compact) 16.sp else 24.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Color.White, fontWeight = FontWeight.Bold, maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             }
             val icons = listOf(Icons.Outlined.Storage, Icons.Outlined.FileDownload, Icons.Outlined.Sync, Icons.Outlined.MonitorHeart, Icons.Outlined.Handyman, Icons.Outlined.PowerSettingsNew)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                tools.forEachIndexed { i, t -> Shortcut(t, icons[i], Modifier.width(((available - 40.dp) / 6).coerceAtLeast(128.dp)).height(52.dp)) }
+            val columns = if (available < 720.dp) 3 else 6
+            tools.chunked(columns).forEachIndexed { r, group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    group.forEachIndexed { i, t -> Shortcut(t, icons[r * columns + i], Modifier.weight(1f).height(48.dp)) }
+                }
             }
         }
     }
@@ -70,17 +73,17 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
 @Composable
 private fun Shortcut(tile: Tile, icon: ImageVector, modifier: Modifier, iconOnly: Boolean = false) {
     TvCard(tile.onClick, modifier, shape = RoundedCornerShape(26.dp)) {
-        Row(Modifier.align(Alignment.Center).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, if (iconOnly) tile.label else null, Modifier.size(22.dp), tint = aqua)
-            if (!iconOnly) Text(tile.label, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.align(Alignment.Center).padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, if (iconOnly) tile.label else null, Modifier.size(18.dp), tint = aqua)
+            if (!iconOnly) Text(tile.label, color = Color.White, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-internal fun <T> MediaRail(data: List<T>, key: ((T) -> Any)? = null, width: Dp = 286.dp, spacing: Dp = 6.dp, padding: PaddingValues = PaddingValues(0.dp), content: @Composable (Int, T) -> Unit) {
+internal fun <T> MediaRail(data: List<T>, vertical: Boolean = false, key: ((T) -> Any)? = null, width: Dp = 286.dp, spacing: Dp = 6.dp, padding: PaddingValues = PaddingValues(0.dp), content: @Composable (Int, T) -> Unit) {
     val keys: ((Int, T) -> Any)? = key?.let { id -> { _, item -> id(item) } }
-    if (LocalUiStyle.current == "horizon") {
+    if (!vertical && LocalUiStyle.current == "horizon") {
         LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = padding) {
             itemsIndexed(data, key = keys) { index, item ->
                 Column(Modifier.width(width).clip(RoundedCornerShape(16.dp)).background(androidx.compose.material3.MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState())) { content(index, item) }

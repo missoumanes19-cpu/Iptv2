@@ -153,10 +153,11 @@ fun RadioScreen(onBack: () -> Unit) {
                 Text(stringResource(R.string.radio_favorites))
             }
             Spacer(Modifier.width(8.dp))
-            Globe(lat = globeLat, lon = globeLon, size = 96.dp)
+            Globe(lat = globeLat, lon = globeLon, size = if (LocalUiStyle.current == "horizon") 44.dp else 96.dp)
         }
         Spacer(Modifier.height(10.dp))
 
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             error != null -> Text(error!!, color = Color(0xFFFF6B6B))
@@ -166,7 +167,7 @@ fun RadioScreen(onBack: () -> Unit) {
             place != null -> StationList(stations, api, favs = favs.map { it.id }.toSet(), onPlay = { RadioPlayer.play(ctx, it) }) {
                 favs = api.favorites()
             }
-            country != null -> MediaRail(places.filter { it.country == country }) { _, p ->
+            country != null -> MediaRail(places.filter { it.country == country }, vertical = true) { _, p ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A))
                             .clickable { place = p }.padding(12.dp),
@@ -175,7 +176,7 @@ fun RadioScreen(onBack: () -> Unit) {
                         Text("${p.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
             }
-            else -> MediaRail(countries) { _, (name, count) ->
+            else -> MediaRail(countries, vertical = true) { _, (name, count) ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A))
                             .clickable { country = name }.padding(12.dp),
@@ -186,6 +187,7 @@ fun RadioScreen(onBack: () -> Unit) {
             }
         }
 
+        }
         now?.let { item ->
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
@@ -213,11 +215,11 @@ private fun StationList(
         Text(stringResource(R.string.radio_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    MediaRail(items, key = { it.id }) { _, s ->
+    MediaRail(items, vertical = true, key = { it.id }) { _, s ->
             val fav = s.id in favs
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A))
-                    .clickable { onPlay(s) }.padding(12.dp),
+                    .clickable { onPlay(s) }.padding(horizontal = 10.dp, vertical = if (LocalUiStyle.current == "horizon") 4.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -226,7 +228,7 @@ private fun StationList(
                 }
                 Icon(
                     if (fav) Icons.Default.Star else Icons.Default.StarBorder, null,
-                    Modifier.size(24.dp).clickable { api.toggleFavorite(s); onFavChanged() },
+                    Modifier.size(48.dp).clickable { api.toggleFavorite(s); onFavChanged() }.padding(12.dp),
                     tint = if (fav) Color(0xFFF5B301) else Color.White,
                 )
             }
