@@ -73,7 +73,10 @@ fun TvCard(
     var focused by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val horizon = LocalUiStyle.current == "horizon"
+    val premium = LocalUiStyle.current == "premium"
     val fill = when {
+        premium && (focused || selected) -> champagne.copy(if (focused) .20f else .11f).compositeOver(slatePanel)
+        premium -> slatePanel
         horizon && focused -> Color(0xFF18535C)
         horizon && selected -> Color(0xFF153C47)
         horizon && background == null -> deck
@@ -83,7 +86,10 @@ fun TvCard(
         selected -> Accent.copy(alpha = 0.25f)
         else -> scheme.surface
     }
-    val ring = if (horizon) aqua else if (background != null) Color.White else Accent
+    val ring = if (premium) champagne else if (horizon) aqua else if (background != null) Color.White else Accent
+    val nested = InBox.current
+    ScaledBy(if (nested) 1f else boxScale()) {
+    androidx.compose.runtime.CompositionLocalProvider(InBox provides true) {
     Box(
         modifier = modifier.remoteMotion(focused)
             .onFocusChanged { focused = it.isFocused }
@@ -91,13 +97,19 @@ fun TvCard(
             .background(fill)
             .then(when {
                 focused -> Modifier.border(3.dp, ring, shape)
+                premium -> Modifier.border(1.dp, if (selected) champagne else Color.White.copy(.10f), shape)
                 horizon -> Modifier.border(1.dp, if (selected) aqua else Color.White.copy(alpha = .12f), shape)
                 else -> Modifier
             })
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         content = content,
     )
+    }
+    }
 }
+
+/** True inside a card, so a card nested in another card is not scaled twice. */
+private val InBox = androidx.compose.runtime.compositionLocalOf { false }
 
 fun kindIcon(kind: Kind): ImageVector = when (kind) {
     Kind.LIVE -> Icons.Default.LiveTv
@@ -112,12 +124,14 @@ fun RemoteImage(
     contentScale: ContentScale = ContentScale.Fit,
     fallback: ImageVector = Icons.Default.LiveTv,
 ) {
-    if (url.isBlank()) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            Icon(fallback, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+    ScaledBy(iconScale()) {
+        if (url.isBlank()) {
+            Box(modifier, contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(fallback, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+            }
+        } else {
+            AsyncImage(model = url, contentDescription = null, modifier = modifier, contentScale = contentScale)
         }
-    } else {
-        AsyncImage(model = url, contentDescription = null, modifier = modifier, contentScale = contentScale)
     }
 }
 
@@ -143,7 +157,7 @@ fun ChannelRow(
                     )
                 }
             }
-            if (fav) Icon(Icons.Default.Star, null, tint = Gold, modifier = Modifier.size(20.dp))
+            if (fav) AppIcon(Icons.Default.Star, null, tint = Gold, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -161,7 +175,7 @@ fun PosterCard(
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
                 RemoteImage(ch.logo, Modifier.fillMaxSize(), ContentScale.Crop, kindIcon(ch.kind))
                 if (fav) {
-                    Icon(
+                    AppIcon(
                         Icons.Default.Star, null, tint = Gold,
                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp),
                     )
@@ -186,7 +200,7 @@ fun NavChip(
 ) {
     TvCard(onClick, modifier, shape = RoundedCornerShape(50), selected = selected) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Icon(icon, label, Modifier.size(20.dp))
+            if (icon != null) AppIcon(icon, label, Modifier.size(20.dp))
             if (icon != null && label != null) Spacer(Modifier.width(8.dp))
             if (label != null) Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
@@ -235,7 +249,7 @@ fun ActionButton(
     val fg = if (filled) MaterialTheme.colorScheme.onPrimary else Color.White
     TvCard(onClick, modifier, shape = RoundedCornerShape(50), background = if (filled) Accent else Color(0x33FFFFFF)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(20.dp), tint = fg)
+            AppIcon(icon, null, Modifier.size(20.dp), tint = fg)
             Spacer(Modifier.width(8.dp))
             Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }

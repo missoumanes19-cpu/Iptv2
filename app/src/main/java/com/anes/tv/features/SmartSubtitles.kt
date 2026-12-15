@@ -86,6 +86,39 @@ object SmartSubtitles {
         }
     }
 
+    /** Small file that records the CC AI state of a title for a language: "run" or "done". */
+    fun ccMarker(context: Context, rawTitle: String, target: String): File? {
+        val title = cleanTitle(rawTitle)
+        if (title.isEmpty()) return null
+        val dir = File(context.filesDir, "anes_smart_subtitles").apply { mkdirs() }
+        return File(dir, "cc_${md5("${title.lowercase()}|$target")}.state")
+    }
+
+    /**
+     * The original (English) subtitle file for a title, downloaded once and kept locally.
+     * Blocking: call it from a background thread. Returns null when no usable subtitle is found.
+     */
+    fun fetchSource(context: Context, http: OkHttpClient, store: Store, rawTitle: String): File? {
+        val title = cleanTitle(rawTitle)
+        if (title.isEmpty()) return null
+        return try {
+            val dir = File(context.filesDir, "anes_smart_subtitles").apply { mkdirs() }
+            val file = File(dir, "src_${md5(title.lowercase())}.src")
+            if (file.exists() && file.length() > 0) {
+                file.setLastModified(System.currentTimeMillis())
+                return file
+            }
+            val text = findEnglish(http, store, title) ?: return null
+            val tmp = File(dir, "src_${md5(title.lowercase())}.tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(file)) return null
+            prune(dir)
+            file
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun findEnglish(http: OkHttpClient, store: Store, title: String): String? {
         val client = OpenSubtitlesClient(http, store.osApiKey)
         val hasAccount = store.osApiKey.isNotBlank() && store.osUser.isNotBlank()
@@ -106,7 +139,7 @@ object SmartSubtitles {
         }
 
     private fun prune(dir: File) {
-        val files = dir.listFiles { f -> f.name.endsWith(".srt") }?.sortedBy { it.lastModified() } ?: return
+        val files = dir.listFiles { f -> f.name.endsWith(".srt") || f.name.endsWith(".src") }?.sortedBy { it.lastModified() } ?: return
         if (files.size > MAX_FILES) files.take(files.size - MAX_FILES).forEach { it.delete() }
     }
 

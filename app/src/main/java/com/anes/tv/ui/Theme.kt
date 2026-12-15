@@ -13,7 +13,7 @@ val LocalUiStyle = staticCompositionLocalOf { "horizon" }
 
 @Composable
 fun AnesTheme(paletteId: String = "purple", uiStyle: String = "horizon", content: @Composable () -> Unit) {
-    val p = if (uiStyle == "horizon" && paletteId == "purple")
+    val p = if (uiStyle == "premium") premiumPalette else if (uiStyle == "horizon" && paletteId == "purple")
         AppPalette("horizon", "أفق", "Horizon", aqua, aqua, Color.White, deck, night)
     else paletteById(paletteId)
     val light = p.id == "light" || p.bg.luminance() > 0.5f
@@ -38,7 +38,19 @@ fun AnesTheme(paletteId: String = "purple", uiStyle: String = "horizon", content
         onSurfaceVariant = p.muted,
         error = Color(0xFFFF6B6B),
     )
-    CompositionLocalProvider(LocalPalette provides p, LocalUiStyle provides uiStyle) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val textScale = UiScale.text
+    CompositionLocalProvider(
+        LocalPalette provides p,
+        LocalUiStyle provides uiStyle,
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * textScale),
+    ) {
+        val colors = if (uiStyle == "premium") scheme.copy(
+            secondary = champagne, onSecondary = ink, primaryContainer = slatePanel,
+            onPrimaryContainer = champagne, secondaryContainer = slatePanel, onSecondaryContainer = champagne,
+            outline = champagne.copy(.55f), outlineVariant = Color.White.copy(.14f), surfaceTint = champagne,
+            surfaceContainer = slatePanel, surfaceContainerHigh = slatePanel, surfaceContainerLow = ink
+        ) else scheme
+        MaterialTheme(colorScheme = colors, content = content)
     }
 }

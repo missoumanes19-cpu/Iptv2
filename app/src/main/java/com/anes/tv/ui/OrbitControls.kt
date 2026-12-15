@@ -42,7 +42,7 @@ internal fun Modifier.remoteMotion(focused: Boolean): Modifier {
 @Composable
 private fun Control(icon: ImageVector, title: String, action: () -> Unit, modifier: Modifier = Modifier, main: Boolean = false) {
     TvCard(action, modifier.size(if (main) 62.dp else 48.dp), shape = CircleShape, background = if (main) Color(0xFF10605C) else deck) {
-        Icon(icon, title, Modifier.align(Alignment.Center).size(if (main) 32.dp else 23.dp), tint = Color.White)
+        AppIcon(icon, title, Modifier.align(Alignment.Center).size(if (main) 32.dp else 23.dp), tint = Color.White)
     }
 }
 

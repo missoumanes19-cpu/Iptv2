@@ -135,7 +135,14 @@ fun streamHdrLabel(f: Format?): String? {
 @Composable
 fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
-        if (d.controlStyle == "orbit") {
+        if (d.controlStyle == "premium") {
+            if (visible) androidx.compose.runtime.CompositionLocalProvider(LocalUiStyle provides "premium", LocalPalette provides premiumPalette) {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides
+                    (if (d.lang == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr)) {
+                    PremiumPlayer(d, a)
+                }
+            }
+        } else if (d.controlStyle == "orbit") {
             if (visible) OrbitControls(d, a)
         } else if (d.controlStyle == "immersive") {
             ImmersiveContent(d, a, visible)
@@ -432,6 +439,7 @@ internal fun pick(lang: String, ar: String, en: String, fr: String): String = wh
 }
 
 private fun Modifier.panel(style: String): Modifier = when (style) {
+    "premium" -> background(slatePanel.copy(.95f), RoundedCornerShape(18.dp))
     "classic" -> this.background(Color(0xF015161B), RoundedCornerShape(14.dp))
     "minimal" -> this.background(
         Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))), RoundedCornerShape(14.dp),

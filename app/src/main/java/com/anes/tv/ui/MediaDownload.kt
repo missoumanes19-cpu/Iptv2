@@ -39,7 +39,7 @@ internal fun SeasonDownload(season: String, episodes: List<Channel>) {
     var confirm by remember(season, episodes) { mutableStateOf(false) }
     val title = lang.word("تحميل الموسم", "Download season", "Télécharger la saison")
     Button(onClick = { confirm = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
-        Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
+        AppIcon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
         Spacer(Modifier.width(4.dp))
         Text(title, fontSize = 13.sp, maxLines = 1)
     }
@@ -116,7 +116,7 @@ internal fun MediaDownload(item: Channel, expanded: Boolean) {
         shape = RoundedCornerShape(12.dp),
     ) {
         Row(Modifier.align(Alignment.Center).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, "$action: ${item.name}", Modifier.size(19.dp))
+            AppIcon(icon, "$action: ${item.name}", Modifier.size(19.dp))
             if (expanded || file != null) {
                 Spacer(Modifier.width(4.dp))
                 Text(badge, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

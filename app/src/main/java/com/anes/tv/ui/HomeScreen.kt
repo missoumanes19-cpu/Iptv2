@@ -151,7 +151,7 @@ fun HomeScreen(
             HomeMenu(vm, go, onServers, onSettings, onExit, onPlay, onSearch, onDownloads, onDiagnostics, onFfmpeg, onRadio)
         } else {
             HomeBrowser(
-                vm = vm, section = section, category = category, query = query,
+                vm = vm, section = section, category = category, query = query, onSettings = onSettings,
                 onSection = { go(it, CAT_ALL) }, onCategory = { category = it }, onQuery = { query = it },
                 onServers = onServers, onOpenSeries = onOpenSeries, onPlay = onPlay,
                 isXtream = active?.type == ProfileType.XTREAM, hasServer = active != null,
@@ -208,7 +208,7 @@ private fun HomeMenu(
     val reload = Tile(Icons.Outlined.Sync, stringResource(R.string.tile_reload), flat = true, hue = 160) { vm.reload() }
     val exit = Tile(Icons.Outlined.PowerSettingsNew, stringResource(R.string.tile_exit), flat = true, hue = 0, onClick = onExit)
 
-    if (LocalUiStyle.current == "horizon") {
+    if (LocalUiStyle.current != "classic") {
         val resume = last?.let { channel ->
             Tile(Icons.Default.History, stringResource(R.string.last_channel) + ": " + channel.name) {
                 onPlay(listOf(channel), 0)
@@ -217,7 +217,8 @@ private fun HomeMenu(
         val shortcuts = listOf(search, settings)
         val destinations = listOf(movies, series, radio, favorites)
         val tools = listOf(server, downloads, reload, diagnostics, ffmpeg, exit)
-        HorizonMenu(active?.name, live, shortcuts, destinations, resume, tools)
+        if (LocalUiStyle.current == "premium") PremiumMenu(active?.name, live, shortcuts, destinations, resume, tools)
+        else HorizonMenu(active?.name, live, shortcuts, destinations, resume, tools)
         return
     }
 
@@ -231,7 +232,7 @@ private fun HomeMenu(
                 if (last != null) {
                     TvCard({ onPlay(listOf(last), 0) }, shape = RoundedCornerShape(20.dp), background = PanelBg, modifier = Modifier.weight(1f, fill = false)) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.History, null, Modifier.size(16.dp))
+                            AppIcon(Icons.Default.History, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 stringResource(R.string.last_channel) + ": " + last.name,
@@ -327,13 +328,13 @@ private fun MenuTile(t: Tile, modifier: Modifier) {
         }
         if (t.flat || (short && !t.big)) {
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(t.icon, null, Modifier.size(iconSize), tint = Color.White)
+                AppIcon(t.icon, null, Modifier.size(iconSize), tint = Color.White)
                 Spacer(Modifier.width(6.dp))
                 Text(t.label, Modifier.weight(1f, fill = false), color = Color.White, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(t.icon, null, Modifier.size(iconSize), tint = Color.White)
+                AppIcon(t.icon, null, Modifier.size(iconSize), tint = Color.White)
                 Spacer(Modifier.height(if (t.big) 8.dp else 4.dp))
                 Text(
                     t.label, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -350,6 +351,7 @@ private fun MenuTile(t: Tile, modifier: Modifier) {
 @Composable
 private fun HomeBrowser(
     vm: MainViewModel,
+    onSettings: () -> Unit,
     section: HomeSection,
     category: String,
     query: String,
@@ -370,8 +372,15 @@ private fun HomeBrowser(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 640.dp
+        if (section == HomeSection.LIVE && vm.repo.store.silverLive && hasServer && sec != null && sec.items.isNotEmpty()) {
+            Column(Modifier.fillMaxSize().background(silverCanvas).padding(horizontal = 12.dp)) {
+                SilverHeader(query, onQuery, onSettings, onSection)
+                Panes(vm, section, sec.items, favorites, history, category, onCategory, query, wide, onOpenSeries, onPlay, silver = true)
+            }
+            return@BoxWithConstraints
+        }
         Column(Modifier.fillMaxSize()) {
-            if (LocalUiStyle.current == "horizon") {
+            if (LocalUiStyle.current != "classic") {
                 androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) {
                     Box(Modifier.padding(8.dp)) { TopTabs(section, onSection, query, onQuery, wide) }
                 }
@@ -386,9 +395,9 @@ private fun HomeBrowser(
                 sec == null || (sec.loading && sec.items.isEmpty()) -> LoadingBox()
                 sec.error != null && sec.items.isEmpty() ->
                     MessageBox(sec.error, action = stringResource(R.string.retry) to { vm.load(kind, force = true) })
-                else -> Panes(
-                    vm, section, sec.items, favorites, history, category, onCategory, query, wide, onOpenSeries, onPlay,
-                )
+                else -> Column(Modifier.fillMaxSize()) {
+                    Panes(vm, section, sec.items, favorites, history, category, onCategory, query, wide, onOpenSeries, onPlay)
+                }
             }
         }
     }
@@ -396,14 +405,15 @@ private fun HomeBrowser(
 
 @Composable
 private fun TopTabs(section: HomeSection, onSection: (HomeSection) -> Unit, query: String, onQuery: (String) -> Unit, wide: Boolean) {
-    if (LocalUiStyle.current == "horizon") {
+    if (LocalUiStyle.current != "classic") {
+        val highlight = if (LocalUiStyle.current == "premium") champagne else aqua
         val tabs = listOf(R.string.tab_home, R.string.tab_live, R.string.tab_movies, R.string.tab_series)
         @Composable fun Buttons(modifier: Modifier) {
             Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 tabs.forEachIndexed { i, label ->
                     val target = HomeSection.values()[i]
                     TvCard({ onSection(target) }, Modifier.weight(1f).height(48.dp), selected = section == target, shape = RoundedCornerShape(12.dp)) {
-                        Text(stringResource(label), Modifier.align(Alignment.Center), color = if (section == target) aqua else Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(label), Modifier.align(Alignment.Center), color = if (section == target) highlight else Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -446,7 +456,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Mod
         modifier.height(38.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x1AFFFFFF)).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.Search, null, Modifier.size(20.dp))
+        AppIcon(Icons.Default.Search, null, Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
@@ -475,6 +485,7 @@ private fun Panes(
     wide: Boolean,
     onOpenSeries: (Channel) -> Unit,
     onPlay: (List<Channel>, Int) -> Unit,
+    silver: Boolean = false,
 ) {
     val lblRecent = stringResource(R.string.cat_recent)
     val lblAll = stringResource(R.string.all_categories)
@@ -515,6 +526,26 @@ private fun Panes(
         }
     }
 
+    if (silver) {
+        SilverChannels(vm, cats, category, onCategory, shown, cur, favKeys, wide,
+            select = { selKey = it.favKey }, play = ::play)
+        return
+    }
+    if (LocalUiStyle.current == "premium") {
+        androidx.compose.runtime.key(section) {
+            PremiumBrowser(cats, category, onCategory, shown, cur, favKeys, wide,
+                select = { selKey = it.favKey }, play = ::play, favorite = { vm.toggleFavorite(it) }) { item, modifier ->
+                Preview(vm, item, item.favKey in favKeys,
+                    onPlay = { play(item, shown.indexOf(item).coerceAtLeast(0)) }, modifier = modifier)
+            }
+        }
+        return
+    }
+    if (!wide && cur?.kind == Kind.LIVE) {
+        LivePreview(cur, Modifier.fillMaxWidth().fillMaxHeight(.4f)) {
+            play(cur, shown.indexOf(cur).coerceAtLeast(0))
+        }
+    }
     if (LocalUiStyle.current == "horizon") {
         Row(Modifier.fillMaxSize().background(night).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             androidx.compose.runtime.key(section) {
@@ -536,16 +567,23 @@ private fun Panes(
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     itemsIndexed(shown) { i, ch ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TvCard({ play(ch, i) }, Modifier.weight(1f), onLongClick = { vm.toggleFavorite(ch) }, shape = RoundedCornerShape(10.dp)) {
+                            val active = live && ch.favKey == cur?.favKey
+                            TvCard({ if (live && !active) selKey = ch.favKey else play(ch, i) }, Modifier.weight(1f).onFocusChanged { if (live && it.isFocused) selKey = ch.favKey }, selected = active, onLongClick = { vm.toggleFavorite(ch) }, shape = RoundedCornerShape(10.dp)) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 RemoteImage(ch.logo, Modifier.width(38.dp).height(if (live) 38.dp else 48.dp).clip(RoundedCornerShape(6.dp)), if (live) ContentScale.Fit else ContentScale.Crop, kindIcon(ch.kind))
                                 Text(ch.name, Modifier.weight(1f), color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (ch.favKey in favKeys) Icon(Icons.Default.Star, stringResource(R.string.tab_favorites), Modifier.size(18.dp), tint = aqua)
+                                if (ch.favKey in favKeys) AppIcon(Icons.Default.Star, stringResource(R.string.tab_favorites), Modifier.size(18.dp), tint = aqua)
                             }
                             }
+                            if (ch.kind == Kind.VOD) CcAiButton(ch, expanded = wide)
                             if (ch.kind == Kind.VOD) MediaDownload(ch, expanded = wide)
                         }
                     }
+                }
+            }
+            if (wide && cur?.kind == Kind.LIVE) {
+                LivePreview(cur, Modifier.weight(1.1f).fillMaxHeight()) {
+                    play(cur, shown.indexOf(cur).coerceAtLeast(0))
                 }
             }
         }
@@ -579,8 +617,8 @@ private fun Panes(
             itemsIndexed(shown) { i, ch ->
                 val on = cur != null && ch.favKey == cur.favKey
                 TvCard(
-                    onClick = { if (!wide || on) play(ch, i) else selKey = ch.favKey },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    onClick = { if ((!wide && ch.kind != Kind.LIVE) || on) play(ch, i) else selKey = ch.favKey },
+                    modifier = Modifier.fillMaxWidth().height(54.dp).onFocusChanged { if (it.isFocused && ch.kind == Kind.LIVE) selKey = ch.favKey },
                     onLongClick = { vm.toggleFavorite(ch) },
                     shape = RoundedCornerShape(12.dp),
                     background = if (on) Color(0x663A5273) else PanelBg,
@@ -590,7 +628,7 @@ private fun Panes(
                         RemoteImage(ch.logo, Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x42000000)), fallback = kindIcon(ch.kind))
                         Spacer(Modifier.width(10.dp))
                         Text(ch.name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) Gold else MaterialTheme.colorScheme.onSurface)
-                        if (ch.favKey in favKeys) Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
+                        if (ch.favKey in favKeys) AppIcon(Icons.Default.Star, null, Modifier.size(16.dp), tint = Gold)
                     }
                 }
             }
@@ -627,14 +665,16 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
     val next = now?.let { n -> epg.firstOrNull { it.startSec >= n.endSec } }
 
     Column(modifier, horizontalAlignment = Alignment.Start) {
-        Box(
+        if (ch.kind == Kind.LIVE) {
+            LivePreview(ch, Modifier.fillMaxWidth().weight(1f), onPlay)
+        } else Box(
             Modifier.fillMaxWidth().weight(1f).background(Color.Black).clickable(onClick = onPlay),
             contentAlignment = Alignment.Center,
         ) {
             if (ch.logo.isNotBlank()) {
                 RemoteImage(ch.logo, Modifier.fillMaxSize().padding(18.dp), ContentScale.Fit, kindIcon(ch.kind))
             }
-            Icon(Icons.Default.PlayCircleFilled, null, Modifier.size(56.dp), tint = Color(0xB3FFFFFF))
+            AppIcon(Icons.Default.PlayCircleFilled, null, Modifier.size(56.dp), tint = Color(0xB3FFFFFF))
         }
         Column(
             Modifier.fillMaxWidth().background(Color(0x42000000)).padding(8.dp),
@@ -642,20 +682,21 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
             Text(ch.name, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             if (now != null) {
-                Text("${hm(now.startSec)} – ${hm(now.endSec)}   ${now.title}", color = Color(0xB3FFFFFF))
+                Text("${channelTime(now.startSec)} – ${channelTime(now.endSec)}   ${now.title}", color = Color(0xB3FFFFFF))
                 Spacer(Modifier.height(6.dp))
                 val frac = ((nowMs - now.startSec * 1000f) / ((now.endSec - now.startSec) * 1000f)).coerceIn(0f, 1f)
                 LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().height(3.dp))
             }
             if (next != null) {
                 Text(
-                    stringResource(R.string.next_label) + " " + hm(next.startSec) + "  " + next.title,
+                    stringResource(R.string.next_label) + " " + channelTime(next.startSec) + "  " + next.title,
                     Modifier.padding(top = 6.dp), color = Color(0x8AFFFFFF), fontSize = 12.sp,
                 )
             }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 ActionButton(Icons.Default.PlayArrow, stringResource(R.string.play), filled = true, onClick = onPlay)
+                if (ch.kind == Kind.VOD) CcAiButton(ch, expanded = true)
                 if (ch.kind == Kind.VOD) MediaDownload(ch, expanded = true)
                 ActionButton(
                     if (fav) Icons.Default.Star else Icons.Default.StarBorder,
@@ -667,7 +708,7 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
     }
 }
 
-private fun hm(epochSec: Long): String {
+internal fun channelTime(epochSec: Long): String {
     val c = java.util.Calendar.getInstance().apply { timeInMillis = epochSec * 1000 }
     return "%02d:%02d".format(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
 }
@@ -676,7 +717,7 @@ private fun hm(epochSec: Long): String {
 private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
     TvCard(onClick = onClick, modifier = Modifier.size(40.dp), shape = CircleShape, background = PanelBg) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(icon, description, Modifier.size(20.dp))
+            AppIcon(icon, description, Modifier.size(20.dp))
         }
     }
 }

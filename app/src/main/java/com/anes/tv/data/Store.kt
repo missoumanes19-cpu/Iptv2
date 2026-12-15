@@ -53,6 +53,17 @@ class Store(context: Context) {
         get() = sp.getBoolean("auto_update", true)
         set(v) { sp.edit().putBoolean("auto_update", v).apply() }
 
+    /** Interface size, 0.8..1.5: text, images/icons and boxes (cards) are scaled independently. */
+    var uiTextScale: Float
+        get() = sp.getFloat("ui_text_scale", 1f)
+        set(v) { sp.edit().putFloat("ui_text_scale", v).apply() }
+    var uiIconScale: Float
+        get() = sp.getFloat("ui_icon_scale", 1f)
+        set(v) { sp.edit().putFloat("ui_icon_scale", v).apply() }
+    var uiBoxScale: Float
+        get() = sp.getFloat("ui_box_scale", 1f)
+        set(v) { sp.edit().putFloat("ui_box_scale", v).apply() }
+
     var translateLang: String
         get() = sp.getString("translate_lang", "ar") ?: "ar"
         set(v) { sp.edit().putString("translate_lang", v).apply() }
@@ -113,9 +124,14 @@ class Store(context: Context) {
         set(v) { sp.edit().putString("aspect", v).apply() }
 
     /** glass | classic | minimal: look of the player control panel */
+    private val controlKey get() = if (uiStyle == "premium") "premium_control_style" else "control_style"
     var controlStyle: String
-        get() = sp.getString("control_style", null) ?: if (uiStyle == "horizon") "orbit" else "glass"
-        set(v) { sp.edit().putString("control_style", v).apply() }
+        get() = sp.getString(controlKey, null) ?: when (uiStyle) {
+            "premium" -> "premium"
+            "horizon" -> "orbit"
+            else -> "glass"
+        }
+        set(v) { sp.edit().putString(controlKey, v).apply() }
 
     var cacheMb: Int
         get() = sp.getInt("cache_mb", 64)
@@ -134,9 +150,13 @@ class Store(context: Context) {
         get() = sp.getString("palette", "purple") ?: "purple"
         set(v) { sp.edit().putString("palette", v).apply() }
 
+    var silverLive: Boolean
+        get() = sp.getBoolean("silver_live", true)
+        set(v) { sp.edit().putBoolean("silver_live", v).apply() }
+
     var uiStyle: String
-        get() = if (sp.getString("ui_style", null) == "classic") "classic" else "horizon"
-        set(v) { sp.edit().putString("ui_style", if (v == "classic") v else "horizon").apply() }
+        get() = sp.getString("ui_style", null)?.takeIf { it == "classic" || it == "premium" } ?: "horizon"
+        set(v) { sp.edit().putString("ui_style", if (v == "classic" || v == "premium") v else "horizon").apply() }
 
     var activeKey: String?
         get() = sp.getString("active", null)

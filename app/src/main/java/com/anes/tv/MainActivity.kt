@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val settings = Store(this)
+        com.anes.tv.ui.UiScale.load(settings)
         com.anes.tv.features.DownloadQueue.init(applicationContext, com.anes.tv.data.buildHttpClient(settings), settings)
         setContent {
             val palette by vm.palette.collectAsStateWithLifecycle()

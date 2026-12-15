@@ -7,6 +7,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -108,7 +114,7 @@ private fun SettingCard(title: String, icon: ImageVector, content: @Composable C
             Box(
                 Modifier.size(46.dp).clip(box).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, box),
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp)) }
+            ) { AppIcon(icon, null, tint = Accent, modifier = Modifier.size(24.dp)) }
             Spacer(Modifier.width(14.dp))
             Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         }
@@ -120,6 +126,42 @@ private fun SettingCard(title: String, icon: ImageVector, content: @Composable C
 private fun Label(text: String) = Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
+private fun ScaleSlider(label: String, value: Float, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 15.sp)
+        Text("${(value * 100).roundToInt()}%", fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+    }
+    Slider(
+        value = value,
+        onValueChange = { onChange(Math.round(it * 20f) / 20f) },
+        valueRange = UiScale.MIN..UiScale.MAX,
+        steps = 13,
+        onValueChangeFinished = onDone,
+    )
+}
+
+/** Shows the chosen sizes on a sample card before they are applied to the whole app. */
+@Composable
+private fun ScalePreview(text: Float, icons: Float, boxes: Float, sample: String) {
+    val d = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(d.density, text),
+        LocalIconScaleOverride provides icons,
+        LocalBoxScaleOverride provides boxes,
+    ) {
+        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), contentAlignment = Alignment.CenterStart) {
+            TvCard(onClick = {}, modifier = Modifier.height(56.dp)) {
+                Row(Modifier.align(Alignment.Center).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(Icons.Default.Movie, null, Modifier.size(24.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(sample, fontSize = 16.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     TvCard(onClick, Modifier.border(1.dp, Stroke, shape), shape = shape, background = if (selected) ChipSel else ChipBg) {
@@ -127,7 +169,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
             Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             if (selected) {
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = Color.White)
+                AppIcon(Icons.Default.Check, null, Modifier.size(18.dp), tint = Color.White)
             }
         }
     }
@@ -157,10 +199,10 @@ private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChan
 private fun LinkRow(icon: ImageVector, title: String, onClick: () -> Unit) {
     TvCard(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), background = Color.Transparent) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp))
+            AppIcon(icon, null, tint = Accent, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(14.dp))
             Text(title, Modifier.weight(1f), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            AppIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -189,7 +231,7 @@ private fun PaletteGrid(selectedId: String, ar: Boolean, onPick: (String) -> Uni
                             .background(Brush.verticalGradient(listOf(p.accent2, p.accent)))
                             .then(if (on) Modifier.border(3.dp, Color.White, CircleShape) else Modifier),
                         contentAlignment = Alignment.Center,
-                    ) { if (on) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                    ) { if (on) AppIcon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         if (ar) p.labelAr else p.labelEn, fontSize = 14.sp, maxLines = 1,
@@ -290,13 +332,21 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     }
     val styleCard: @Composable () -> Unit = {
         SettingCard(t("شكل الواجهات", "Interface style"), Icons.Default.Tune) {
-            Label(t("يؤثر في شكل البطاقات والقوائم في التطبيق", "Changes card and list styling throughout the app"))
+            if (uiStyle == "premium") Label(t("بريميوم يستخدم ألوانًا داكنة وذهبية ثابتة ومشغّلًا مستقلًا", "Premium uses a fixed dark and gold palette and separate player preferences"))
+            else Label(t("يؤثر في شكل البطاقات والقوائم في التطبيق", "Changes card and list styling throughout the app"))
             Chips(
                 listOf(
+                    "premium" to t("بريميوم", "Premium"),
                     "horizon" to t("أفق الأفقي", "Horizon Horizontal"),
                     "classic" to t("كلاسيكي", "Classic"),
                 ), uiStyle,
             ) { vm.setUiStyle(it); controlStyle = store.controlStyle }
+            var silver by remember { mutableStateOf(store.silverLive) }
+            ToggleRow(pick(store.language, "القنوات الفضية", "Silver channels", "Chaînes argentées"),
+                pick(store.language, "لشاشة البث المباشر فقط", "Live TV screen only", "Télévision en direct uniquement"), silver) {
+                store.silverLive = it
+                silver = it
+            }
         }
     }
     val defaultPlayerCard: @Composable () -> Unit = {
@@ -329,7 +379,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             ) { aspect = it; store.aspect = it }
             Label(t("نمط لوحة التحكم", "Control panel style"))
             Chips(
-                listOf("orbit" to t("أفق", "Horizon"), "glass" to t("زجاجي", "Glass"), "classic" to t("كلاسيكي", "Classic"), "minimal" to t("بسيط", "Minimal"), "immersive" to t("غامر", "Immersive")),
+                listOf("premium" to t("بريميوم", "Premium"), "orbit" to t("أفق", "Horizon"), "glass" to t("زجاجي", "Glass"), "classic" to t("كلاسيكي", "Classic"), "minimal" to t("بسيط", "Minimal"), "immersive" to t("غامر", "Immersive")),
                 controlStyle,
             ) { controlStyle = it; store.controlStyle = it }
             Label(t("حجم الذاكرة المؤقتة", "Cache size"))
@@ -358,6 +408,22 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             ToggleRow(t("تكييف الذاكرة المؤقتة تلقائياً", "Adapt cache automatically"), null, adaptive) {
                 adaptive = it; store.adaptiveCache = it
             }
+        }
+    }
+    val sizeCard: @Composable () -> Unit = {
+        SettingCard(t("حجم الواجهة", "Interface size"), Icons.Default.FormatSize) {
+            var textDraft by remember { mutableStateOf(UiScale.text) }
+            var iconDraft by remember { mutableStateOf(UiScale.icons) }
+            var boxDraft by remember { mutableStateOf(UiScale.boxes) }
+            Label(t("كل منزلق مستقل. يُطبَّق التغيير عند رفع إصبعك.", "Each slider is independent. The change applies when you release it."))
+            ScaleSlider(t("النص", "Text"), textDraft, { textDraft = it }) { UiScale.setText(textDraft, store) }
+            ScaleSlider(t("الصور والأيقونات", "Images and icons"), iconDraft, { iconDraft = it }) { UiScale.setIcons(iconDraft, store) }
+            ScaleSlider(t("المربعات والبطاقات", "Boxes and cards"), boxDraft, { boxDraft = it }) { UiScale.setBoxes(boxDraft, store) }
+            ScalePreview(textDraft, iconDraft, boxDraft, t("نص تجريبي Aa", "Sample text Aa"))
+            TextButton(onClick = {
+                UiScale.reset(store)
+                textDraft = 1f; iconDraft = 1f; boxDraft = 1f
+            }) { Text(t("إعادة الضبط إلى 100%", "Reset to 100%")) }
         }
     }
     val translateCard: @Composable () -> Unit = {
@@ -434,7 +500,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     val aboutCard: @Composable () -> Unit = {
         SettingCard(t("حول التطبيق", "About"), Icons.Default.Info) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.SmartDisplay, null, tint = Accent, modifier = Modifier.size(32.dp))
+                AppIcon(Icons.Default.SmartDisplay, null, tint = Accent, modifier = Modifier.size(32.dp))
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("ANES TV", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
@@ -457,6 +523,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 Triple("player", t("إعدادات المشغّل", "Player settings"), Icons.Default.Tune),
                 Triple("performance", t("الأداء", "Performance"), Icons.Default.Speed),
                 Triple("subtitles", t("الترجمة", "Subtitles"), Icons.Default.Subtitles),
+                Triple("size", t("حجم الواجهة", "Interface size"), Icons.Default.FormatSize),
                 Triple("general", t("إعدادات عامة", "General"), Icons.Default.Settings),
                 Triple("about", t("حول التطبيق", "About"), Icons.Default.Info),
             )
@@ -467,11 +534,12 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 "player" -> playerCard
                 "performance" -> performanceCard
                 "subtitles" -> translateCard
+                "size" -> sizeCard
                 "general" -> generalCard
                 "about" -> aboutCard
                 else -> languageCard
             }
-            if (uiStyle == "horizon") {
+            if (uiStyle != "classic") {
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(entries.size) { i ->
@@ -512,7 +580,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                             background = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent,
                         ) {
                             Row(Modifier.fillMaxSize().padding(horizontal = if (wide) 10.dp else 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(icon, null, tint = if (selected) Color(0xFF8DBBFF) else Muted, modifier = Modifier.size(20.dp))
+                                AppIcon(icon, null, tint = if (selected) Color(0xFF8DBBFF) else Muted, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(7.dp))
                                 Text(label, Modifier.weight(1f), color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = if (wide) 14.sp else 11.sp, maxLines = 2,

@@ -92,7 +92,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+            ) { AppIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
             Spacer(Modifier.size(10.dp))
             Text(stringResource(R.string.downloads_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
@@ -120,7 +120,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
 @Composable
 private fun DownloadRow(d: DownloadItem, onPlay: () -> Unit, onSubs: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A)).padding(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "premium") slatePanel else if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A)).padding(12.dp),
     ) {
         Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
         Text(

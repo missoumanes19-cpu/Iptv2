@@ -28,12 +28,12 @@ class AppPalette(
     private val tileSat: Float = if (id == "slate") .25f else .70f
 
     val bg = customBackground ?: if (id == "light") Color(0xFFF4F6FA) else hsl(hue, sat * .9f, .035f)
-    val bar = if (id == "light") Color(0xFFFFFFFF) else hsl(hue, sat, .06f)
-    val card = if (id == "light") Color(0xFFFFFFFF) else hsl(hue, sat, .105f)
-    val field = if (id == "light") Color(0xFFF0F3F8) else hsl(hue, sat, .075f)
-    val border = if (id == "light") Color(0xFFD9E0EA) else hsl(hue, sat * .9f, .20f)
-    val muted = if (id == "light") Color(0xFF536174) else hsl(hue, .12f, .68f)
-    val sub = if (id == "light") Color(0xFF344054) else hsl(hue, .25f, .80f)
+    val bar = if (id == "premium") ink else if (id == "light") Color(0xFFFFFFFF) else hsl(hue, sat, .06f)
+    val card = if (id == "premium") slatePanel else if (id == "light") Color(0xFFFFFFFF) else hsl(hue, sat, .105f)
+    val field = if (id == "premium") ink else if (id == "light") Color(0xFFF0F3F8) else hsl(hue, sat, .075f)
+    val border = if (id == "premium") Color(0xFF32405A) else if (id == "light") Color(0xFFD9E0EA) else hsl(hue, sat * .9f, .20f)
+    val muted = if (id == "premium") Color(0xFFB7C1D1) else if (id == "light") Color(0xFF536174) else hsl(hue, .12f, .68f)
+    val sub = if (id == "premium") Color.White else if (id == "light") Color(0xFF344054) else hsl(hue, .25f, .80f)
     val homeGrad = when {
         id == "light" -> listOf(Color(0xFFF4F6FA), Color(0xFFEAF0FA), Color(0xFFDDE8FA))
         customBackground != null -> listOf(customBackground, customBackground.copy(alpha = .96f), customBackground.copy(alpha = .90f))

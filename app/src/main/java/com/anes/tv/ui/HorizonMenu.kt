@@ -53,7 +53,7 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
                         Image(painterResource(covers[i]), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .43f to Color.Transparent, 1f to night)))
                         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 10.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Icon(horizonIcons[i], null, Modifier.size(if (compact) 24.dp else 34.dp), tint = aqua)
+                            AppIcon(horizonIcons[i], null, Modifier.size(if (compact) 24.dp else 34.dp), tint = aqua)
                             Text(tile.label, fontSize = if (compact) 14.sp else 20.sp, lineHeight = if (compact) 16.sp else 24.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Color.White, fontWeight = FontWeight.Bold, maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -74,7 +74,7 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
 private fun Shortcut(tile: Tile, icon: ImageVector, modifier: Modifier, iconOnly: Boolean = false) {
     TvCard(tile.onClick, modifier, shape = RoundedCornerShape(26.dp)) {
         Row(Modifier.align(Alignment.Center).padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, if (iconOnly) tile.label else null, Modifier.size(18.dp), tint = aqua)
+            AppIcon(icon, if (iconOnly) tile.label else null, Modifier.size(18.dp), tint = aqua)
             if (!iconOnly) Text(tile.label, color = Color.White, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -98,10 +98,11 @@ internal fun <T> MediaRail(data: List<T>, vertical: Boolean = false, key: ((T) -
 
 @Composable
 internal fun HorizonTab(label: String, selected: Boolean, icon: ImageVector? = null, action: () -> Unit) {
+    val highlight = if (LocalUiStyle.current == "premium") champagne else aqua
     TvCard(action, selected = selected, shape = RoundedCornerShape(28.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = aqua)
-            Text(label, color = if (selected) aqua else Color.White, fontSize = 15.sp, maxLines = 1)
+            if (icon != null) AppIcon(icon, null, Modifier.size(20.dp), tint = highlight)
+            Text(label, color = if (selected) highlight else Color.White, fontSize = 15.sp, maxLines = 1)
         }
     }
 }

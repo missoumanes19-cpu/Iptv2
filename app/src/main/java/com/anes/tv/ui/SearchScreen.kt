@@ -78,7 +78,7 @@ fun SearchScreen(vm: MainViewModel, onBack: () -> Unit, onPick: (Channel) -> Uni
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+            ) { AppIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
             Spacer(Modifier.size(8.dp))
             TextField(
                 value = query,
@@ -109,7 +109,7 @@ fun SearchScreen(vm: MainViewModel, onBack: () -> Unit, onPick: (Channel) -> Uni
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(kindIcon(ch.kind), null, Modifier.size(22.dp))
+                        AppIcon(kindIcon(ch.kind), null, Modifier.size(22.dp))
                         Spacer(Modifier.size(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis)

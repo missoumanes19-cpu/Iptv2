@@ -16,6 +16,12 @@ import com.anes.tv.features.OpenSubtitlesClient
 import com.anes.tv.features.Privacy
 import com.anes.tv.features.SmartSubtitles
 import com.anes.tv.features.SubtitleTranslator
+import com.anes.tv.features.ProgressiveTranslator
+import com.anes.tv.features.CcAi
+import com.anes.tv.ui.AppIcon
+import com.anes.tv.features.SrtCues
+import com.anes.tv.features.SubCue
+import com.anes.tv.features.TranslationCache
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -128,6 +134,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
@@ -234,6 +242,7 @@ class PlayerActivity : ComponentActivity() {
             .build()
         player.addListener(playerListener)
 
+        com.anes.tv.ui.UiScale.load(store)
         setContent { AnesTheme(store.paletteId, store.uiStyle) { PlayerUi() } }
         play(index)
     }
@@ -266,6 +275,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        stopProgressive()
         if (::player.isInitialized) {
             savePosition()
             player.removeListener(playerListener)
@@ -345,16 +355,55 @@ class PlayerActivity : ComponentActivity() {
 
     private var smartJob: Job? = null
 
-    /** Smart preload: prepares a translated subtitle for a movie while it plays, then adds it as a track. */
-    private fun startSmartPreload(ch: Channel) {
+    /**
+     * Smart preload: finds the original subtitle, translates the first minute (the video waits up to
+     * 10 s for it when [holdStart]), then keeps translating in the background until the end.
+     */
+    private fun startSmartPreload(ch: Channel, holdStart: Boolean = false) {
         smartJob?.cancel()
-        if (!store.smartSub || !store.translateConsent || ch.kind != Kind.VOD || ch.url.startsWith("file:")) return
         val target = store.translateLang
+        val wanted = store.smartSub || CcAi.requested(this, ch.name, target)
+        if (!wanted || !store.translateConsent || ch.kind != Kind.VOD || ch.url.startsWith("file:")) return
+        val hold = holdStart
         smartJob = lifecycleScope.launch {
-            val path = withContext(Dispatchers.IO) {
-                SmartSubtitles.prepare(this@PlayerActivity, buildHttpClient(store), store, ch.name, target) { !isActive }
+            var released = !hold
+            fun release() {
+                if (released) return
+                released = true
+                subStatus = null
+                if (current.url == ch.url) player.playWhenReady = true
             }
-            if (!liveEnabled && path != null && current.url == ch.url) loadSubtitle(null, Uri.fromFile(File(path)), false)
+            try {
+                if (hold) {
+                    player.playWhenReady = false
+                    subStatus = tr("جارٍ ترجمة بداية الفيلم…", "Translating the start of the movie…", "Traduction du début du film…")
+                }
+                val deadline = android.os.SystemClock.elapsedRealtime() + 10_000L
+                val fetch = async(Dispatchers.IO) {
+                    SmartSubtitles.fetchSource(this@PlayerActivity, buildHttpClient(store), store, ch.name)
+                }
+                var file = if (hold) withTimeoutOrNull(10_000L) { fetch.await() } else fetch.await()
+                if (file == null && hold && fetch.isActive) {
+                    release() // slow search: let the movie start, the translation joins when it is ready
+                    file = fetch.await()
+                }
+                val source: File = file ?: return@launch
+                if (liveEnabled || current.url != ch.url) return@launch
+                if (target == "en") {
+                    loadSubtitle(null, Uri.fromFile(source), false)
+                    return@launch
+                }
+                val srt = withContext(Dispatchers.IO) { source.readText() }
+                val engine = beginProgressive(srt) ?: return@launch
+                if (!released) {
+                    val left = (deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1_500L)
+                    engine.prime(player.currentPosition, 60_000L, left)
+                }
+                release()
+                engine.startBackground({ progPos }) { progressiveProblem() }
+            } finally {
+                release()
+            }
         }
     }
 
@@ -368,6 +417,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun play(i: Int) {
         stopLive()
+        stopProgressive()
         consentFor = null
         retryJob?.cancel()
         savePosition()
@@ -392,7 +442,7 @@ class PlayerActivity : ComponentActivity() {
         player.prepare()
         player.playWhenReady = true
         attachSidecarSubtitle(ch.url)
-        startSmartPreload(ch)
+        startSmartPreload(ch, holdStart = true)
         player.setPlaybackSpeed(speed)
 
         loadEpg(ch)
@@ -689,11 +739,11 @@ class PlayerActivity : ComponentActivity() {
         hideJob?.cancel()
         hideJob = lifecycleScope.launch {
             delay(5000)
-            if (player.isPlaying && tracksDialog == null && error == null) controls = false
+            if (player.isPlaying && tracksDialog == null && error == null && !(sideOpen && store.controlStyle == "premium")) controls = false
         }
     }
 
-    private fun hideControls() { hideJob?.cancel(); controls = false }
+    private fun hideControls() { hideJob?.cancel(); controls = false; if (store.controlStyle == "premium") sideOpen = false }
 
     // ------------------------------------------------------------------ external / translated subtitles
 
@@ -728,6 +778,7 @@ class PlayerActivity : ComponentActivity() {
             ?: options.firstOrNull { language(it) in listOf("en", "eng") }
             ?: options.firstOrNull() ?: return
         smartJob?.cancel()
+        stopProgressive()
         liveSource = when (val lang = language(choice)) {
             "eng" -> "en"
             "ara" -> "ar"
@@ -737,6 +788,9 @@ class PlayerActivity : ComponentActivity() {
         liveTarget = store.translateLang
         warnedLive = false
         liveEnabled = true
+        playerView?.subtitleView?.visibility = android.view.View.INVISIBLE
+        val warmTarget = liveTarget
+        lifecycleScope.launch { runCatching { liveTranslator.translateLive("Hello", "en", warmTarget) } }
         flash(tr("الترجمة الحية مفعّلة", "Live translation on", "Traduction activée"))
         if (choice.selected) renderLive(player.currentCues.cues)
         else player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -758,7 +812,8 @@ class PlayerActivity : ComponentActivity() {
         liveJob = null
         shownUntil = 0L
         liveView?.setCues(emptyList())
-        playerView?.subtitleView?.visibility = android.view.View.VISIBLE
+        playerView?.subtitleView?.visibility =
+            if (liveEnabled || progOn) android.view.View.INVISIBLE else android.view.View.VISIBLE
     }
 
     private fun holdLine() {
@@ -766,7 +821,8 @@ class PlayerActivity : ComponentActivity() {
         clearJob = lifecycleScope.launch {
             delay((shownUntil - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
             liveView?.setCues(emptyList())
-            playerView?.subtitleView?.visibility = android.view.View.VISIBLE
+            playerView?.subtitleView?.visibility =
+                if (liveEnabled || progOn) android.view.View.INVISIBLE else android.view.View.VISIBLE
         }
     }
 
@@ -812,6 +868,7 @@ class PlayerActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                if (liveEnabled && ticket == revision) showLine(text)
                 if (liveEnabled && ticket == revision && !warnedLive) {
                     warnedLive = true
                     android.widget.Toast.makeText(this@PlayerActivity,
@@ -820,6 +877,70 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------ progressive translation
+
+    private var progOn = false
+    private var progCues: List<SubCue> = emptyList()
+    private var progTranslator: ProgressiveTranslator? = null
+    private var progJob: Job? = null
+    private var progShown: String? = null
+    @Volatile private var progPos = 0L
+
+    /** Shows the translation of each line over the video (the original stays hidden), updating as lines arrive. */
+    private fun beginProgressive(srt: String): ProgressiveTranslator? {
+        val cues = SrtCues.parse(srt)
+        if (cues.isEmpty()) return null
+        stopProgressive()
+        stopLive()
+        val lang = store.translateLang
+        val translator = ProgressiveTranslator(cues, TranslationCache.of(this, lang), SubtitleTranslator(store.translateEmail), lang)
+        progTranslator = translator
+        progCues = cues
+        progOn = true
+        progShown = null
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        playerView?.subtitleView?.visibility = android.view.View.INVISIBLE
+        progPos = player.currentPosition
+        progJob = lifecycleScope.launch {
+            while (isActive) {
+                val pos = player.currentPosition
+                progPos = pos
+                val cue = SrtCues.at(progCues, pos)
+                val text = cue?.let { progTranslator?.translated(it.text) ?: it.text }
+                if (text != progShown) {
+                    progShown = text
+                    liveView?.setCues(if (text == null) emptyList() else listOf(Cue.Builder().setText(text).build()))
+                }
+                delay(150)
+            }
+        }
+        return translator
+    }
+
+    private fun stopProgressive() {
+        progJob?.cancel()
+        progJob = null
+        progTranslator?.close()
+        progTranslator = null
+        progCues = emptyList()
+        progShown = null
+        if (!progOn) return
+        progOn = false
+        liveView?.setCues(emptyList())
+        if (!liveEnabled) {
+            playerView?.subtitleView?.visibility = android.view.View.VISIBLE
+            if (::player.isInitialized) {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+            }
+        }
+    }
+
+    private fun progressiveProblem() = runOnUiThread {
+        flash(tr("تعذرت الترجمة، سيظهر النص الأصلي. تحقق من الاتصال.", "Translation unavailable. Showing original captions. Check your connection.", "Traduction indisponible. Texte d'origine affiché."))
     }
 
     private fun startTranslateFlow(kind: Int) {
@@ -867,8 +988,24 @@ class PlayerActivity : ComponentActivity() {
     private fun loadSubtitle(url: String?, uri: Uri?, translate: Boolean) {
         lifecycleScope.launch {
             try {
-                val target = if (translate) store.translateLang else null
-                val r = SubtitleHelper.prepare(this@PlayerActivity, url, uri, target, store.language == "ar") { msg ->
+                if (translate) {
+                    smartJob?.cancel()
+                    val r = SubtitleHelper.prepare(this@PlayerActivity, url, uri, null, store.language == "ar") { msg ->
+                        runOnUiThread { subStatus = msg }
+                    }
+                    val srt = withContext(Dispatchers.IO) { r.file.readText() }
+                    val engine = beginProgressive(srt) ?: throw IllegalStateException(
+                        tr("الترجمة التلقائية تدعم SRT وVTT فقط", "Auto-translation supports SRT and VTT only", "La traduction automatique prend en charge SRT et VTT uniquement"),
+                    )
+                    subStatus = tr("جارٍ ترجمة بداية الملف…", "Translating the start of the file…", "Traduction du début du fichier…")
+                    engine.prime(player.currentPosition, 60_000L, 4_000L)
+                    engine.startBackground({ progPos }) { progressiveProblem() }
+                    subStatus = tr("الترجمة مفعّلة وتكتمل تدريجياً", "Translation on, completing in the background", "Traduction active, elle se termine en arrière-plan")
+                    delay(4000)
+                    subStatus = null
+                    return@launch
+                }
+                val r = SubtitleHelper.prepare(this@PlayerActivity, url, uri, null, store.language == "ar") { msg ->
                     runOnUiThread { subStatus = msg }
                 }
                 addSubtitle(r.file)
@@ -885,6 +1022,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun addSubtitle(file: File) {
         stopLive()
+        stopProgressive()
         val cur = player.currentMediaItem ?: return
         val mime = if (file.extension.equals("ass", true)) MimeTypes.TEXT_SSA else MimeTypes.APPLICATION_SUBRIP
         val sub = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file))
@@ -1105,7 +1243,7 @@ class PlayerActivity : ComponentActivity() {
             onSeek = { seekBy(it) },
             onPrev = { step(-1) },
             onNext = { step(+1) },
-            onPlayIndex = { play(it) },
+            onPlayIndex = { if (store.controlStyle == "premium") { sideOpen = false; showControls() }; play(it) },
             onFavorite = { toggleFavorite() },
             onAudio = { tracksDialog = C.TRACK_TYPE_AUDIO },
             onSubtitles = { tracksDialog = C.TRACK_TYPE_TEXT },
@@ -1122,6 +1260,7 @@ class PlayerActivity : ComponentActivity() {
             onSettings = { showAdvancedMenu() },
             onChannels = { sideOpen = !sideOpen; showControls() },
         )
+        androidx.activity.compose.BackHandler(enabled = sideOpen && data.controlStyle == "premium") { sideOpen = false; showControls() }
         PlayerChrome(data, actions, visible = true)
     }
 
@@ -1134,7 +1273,7 @@ class PlayerActivity : ComponentActivity() {
         onClick: () -> Unit,
     ) {
         TvCard(onClick, modifier, shape = CircleShape) {
-            Icon(icon, null, Modifier.padding(if (big) 14.dp else 10.dp).size(if (big) 36.dp else 26.dp), tint = tint)
+            AppIcon(icon, null, Modifier.padding(if (big) 14.dp else 10.dp).size(if (big) 36.dp else 26.dp), tint = tint)
         }
     }
 
@@ -1142,7 +1281,7 @@ class PlayerActivity : ComponentActivity() {
     private fun LabelBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
         TvCard(onClick, shape = RoundedCornerShape(50)) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+                AppIcon(icon, null, Modifier.size(20.dp), tint = Color.White)
                 Spacer(Modifier.width(8.dp))
                 Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
@@ -1243,7 +1382,7 @@ class PlayerActivity : ComponentActivity() {
         TvCard(onClick, Modifier.fillMaxWidth(), selected = selected) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (selected) Icon(Icons.Default.Check, null, Modifier.size(20.dp))
+                if (selected) AppIcon(Icons.Default.Check, null, Modifier.size(20.dp))
             }
         }
     }

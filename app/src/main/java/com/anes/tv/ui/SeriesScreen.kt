@@ -61,7 +61,7 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
                 maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
             TvCard({ vm.toggleFavorite(s.series) }, shape = CircleShape) {
-                Icon(
+                AppIcon(
                     if (isFav) Icons.Default.Star else Icons.Default.StarBorder, null,
                     Modifier.padding(10.dp).size(26.dp), tint = Gold,
                 )
