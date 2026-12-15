@@ -46,20 +46,34 @@ object SmartSubtitles {
             val blocks = parseBlocks(source)
             if (blocks.isEmpty()) return null
 
-            val translator = SubtitleTranslator()
+            val translator = SubtitleTranslator(store.translateEmail)
             val deadline = System.currentTimeMillis() + TIMEOUT_MS
             val done = HashMap<String, String>()
+            val lines = blocks.map { SubtitleTranslator.clean(it.text) }
+            val todo = lines.filter { it.isNotBlank() }.distinct()
+            if (todo.isEmpty()) return null
             var failed = 0
-            val outputs = blocks.map { b ->
+            var start = 0
+            while (target != "en" && start < todo.size) {
                 if (isCancelled() || System.currentTimeMillis() > deadline) return null
-                val text = if (target == "en") b.text else done.getOrPut(b.text) {
-                    runCatching { translator.translate(b.text, "en", target) }.getOrElse { failed++; b.text }
+                var end = start
+                var length = 0
+                while (end < todo.size && end - start < 25) {
+                    length += todo[end].length + 1
+                    if (end > start && length > 1200) break
+                    end++
                 }
-                "${b.head}\n$text"
+                val batch = todo.subList(start, end)
+                val result = runCatching { translator.batch(batch, target) }.getOrNull()
+                batch.forEachIndexed { index, line ->
+                    if (isCancelled() || System.currentTimeMillis() > deadline) return null
+                    val translated = result?.get(index) ?: runCatching { translator.translate(line, "en", target) }.getOrNull()
+                    if (translated != null) done[line] = translated
+                    else if (++failed > todo.size * 0.1) return null
+                }
+                start = end
             }
-            // Too many failed lines: not good enough to keep as the final version.
-            if (target != "en" && failed > done.size * 0.1) return null
-
+            val outputs = blocks.mapIndexed { i, b -> "${b.head}\n${done[lines[i]] ?: b.text}" }
             val tmp = File(dir, "$key.tmp")
             tmp.writeText(outputs.joinToString("\n\n") + "\n")
             if (!tmp.renameTo(cached)) return null

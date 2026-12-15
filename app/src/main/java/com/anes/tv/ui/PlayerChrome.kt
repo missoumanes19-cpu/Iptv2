@@ -73,6 +73,7 @@ class ChromeData(
     val brightness: Float,
     val showSide: Boolean,
     val notice: String?,
+    val liveTranslation: Boolean = false,
 )
 
 /** What the overlay asks the player to do. */
@@ -205,7 +206,7 @@ private fun ImmersiveContent(d: ChromeData, a: ChromeActions, visible: Boolean) 
                 ToolItem("⛶", d.aspectLabel) { a.onAspect() }
                 ToolItem("🔊", pick(d.lang, "الصوت", "Audio", "Audio")) { a.onAudio() }
                 ToolItem("CC", pick(d.lang, "الترجمة", "Subtitles", "Sous-titres")) { a.onSubtitles() }
-                ToolItem("+CC", pick(d.lang, "ترجمة حية", "Live translate", "Traduction")) { a.onLiveTranslate() }
+                ToolItem(if (d.liveTranslation) "CC✓" else "+CC", pick(d.lang, "ترجمة حية", "Live translate", "Traduction")) { a.onLiveTranslate() }
                 ToolItem("⊞", pick(d.lang, "تعدد الشاشات", "Multi-Screen", "Multi-écran")) { a.onUnavailable() }
                 ToolItem("Aa", pick(d.lang, "مظهر الترجمة", "Subtitle style", "Style")) { a.onSubtitleStyle() }
             }
@@ -298,7 +299,7 @@ private fun BottomBar(d: ChromeData, a: ChromeActions) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 ChromePill("🔊") { a.onAudio() }
                 ChromePill("CC") { a.onSubtitles() }
-                ChromePill("+CC") { a.onLiveTranslate() }
+                ChromePill(if (d.liveTranslation) "CC✓" else "+CC") { a.onLiveTranslate() }
                 ChromePill("⛶") { a.onAspect() }
             }
         }

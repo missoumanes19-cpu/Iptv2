@@ -52,7 +52,7 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
         ScreenHeader(s.series.name, onBack)
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             RemoteImage(
-                s.series.logo, Modifier.size(width = 80.dp, height = 120.dp).clip(RoundedCornerShape(10.dp)),
+                s.series.logo, Modifier.size(width = 48.dp, height = 64.dp).clip(RoundedCornerShape(10.dp)),
                 ContentScale.Crop, kindIcon(Kind.SERIES),
             )
             Spacer(Modifier.width(16.dp))
@@ -77,13 +77,20 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
                 val season = picked?.takeIf { it in seasons } ?: seasons.first()
                 val eps = remember(s.episodes, season) { s.episodes.filter { it.group == season } }
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(16.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    seasons.forEach { name -> NavChip(name, null, name == season) { picked = name } }
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        seasons.forEach { name -> NavChip(name, null, name == season) { picked = name } }
+                    }
+                    SeasonDownload(season, eps)
                 }
                 MediaRail(eps, vertical = true, spacing = if (LocalUiStyle.current == "horizon") 4.dp else 10.dp, padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) { i, ep ->
-                        ChannelRow(ep, favorites.any { it.favKey == ep.favKey }, { onPlay(eps, i) }, { vm.toggleFavorite(ep) })
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChannelRow(ep, favorites.any { it.favKey == ep.favKey }, { onPlay(eps, i) }, { vm.toggleFavorite(ep) }, Modifier.weight(1f))
+                        MediaDownload(ep, expanded = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600)
+                    }
                 }
             }
         }

@@ -98,10 +98,8 @@ object SubtitleHelper {
     }
 
     private fun translateBatch(tr: SubtitleTranslator, bodies: List<String>, target: String): List<String> {
-        if (bodies.size == 1) return listOf(tr.translate(bodies[0], "auto", target))
-        val res = tr.translate(bodies.joinToString("\n|||\n"), "auto", target)
-        val parts = res.split(Regex("\\s*\\|\\|\\|\\s*")).map { it.trim() }
-        return if (parts.size == bodies.size) parts else bodies.map { tr.translate(it, "auto", target) }
+        if (bodies.size > 1) runCatching { tr.batch(bodies, target) }.getOrNull()?.let { return it }
+        return bodies.map { tr.translate(SubtitleTranslator.clean(it), "auto", target) }
     }
 
     private fun decode(b: ByteArray): String {

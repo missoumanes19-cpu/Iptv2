@@ -114,7 +114,7 @@ class Store(context: Context) {
 
     /** glass | classic | minimal: look of the player control panel */
     var controlStyle: String
-        get() = sp.getString("control_style", null) ?: if (uiStyle == "arena" || uiStyle == "horizon") "orbit" else "glass"
+        get() = sp.getString("control_style", null) ?: if (uiStyle == "horizon") "orbit" else "glass"
         set(v) { sp.edit().putString("control_style", v).apply() }
 
     var cacheMb: Int
@@ -127,17 +127,16 @@ class Store(context: Context) {
         set(v) { sp.edit().putInt("prebuffer_s", v).apply() }
 
     var translateConsent: Boolean
-        get() = sp.getBoolean("translate_consent", false)
-        set(v) { sp.edit().putBoolean("translate_consent", v).apply() }
+        get() = sp.getBoolean("translate_consent_google_memory_v2", false)
+        set(v) { sp.edit().putBoolean("translate_consent_google_memory_v2", v).apply() }
 
     var paletteId: String
         get() = sp.getString("palette", "purple") ?: "purple"
         set(v) { sp.edit().putString("palette", v).apply() }
 
-    /** Global UI layout preset: cinematic | modern | classic | minimal. */
     var uiStyle: String
-        get() = sp.getString("ui_style", "horizon") ?: "horizon"
-        set(v) { sp.edit().putString("ui_style", v).apply() }
+        get() = if (sp.getString("ui_style", null) == "classic") "classic" else "horizon"
+        set(v) { sp.edit().putString("ui_style", if (v == "classic") v else "horizon").apply() }
 
     var activeKey: String?
         get() = sp.getString("active", null)

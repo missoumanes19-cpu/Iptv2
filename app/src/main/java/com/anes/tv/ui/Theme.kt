@@ -9,10 +9,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
-val LocalUiStyle = staticCompositionLocalOf { "cinematic" }
+val LocalUiStyle = staticCompositionLocalOf { "horizon" }
 
 @Composable
-fun AnesTheme(paletteId: String = "purple", uiStyle: String = "cinematic", content: @Composable () -> Unit) {
+fun AnesTheme(paletteId: String = "purple", uiStyle: String = "horizon", content: @Composable () -> Unit) {
     val p = if (uiStyle == "horizon" && paletteId == "purple")
         AppPalette("horizon", "أفق", "Horizon", aqua, aqua, Color.White, deck, night)
     else paletteById(paletteId)

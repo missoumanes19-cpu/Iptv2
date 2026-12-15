@@ -62,16 +62,29 @@ object DownloadQueue {
     /** Returns false if the same URL is already in the list. */
     fun enqueue(name: String, url: String): Boolean {
         require(url.startsWith("https://") || url.startsWith("http://")) { "رابط التنزيل غير صالح" }
-        val id = Integer.toHexString(url.hashCode())
-        if (_items.value.any { it.id == id }) return false
-        val ext = url.substringBefore('?').substringAfterLast('.', "mkv").take(5).ifBlank { "mkv" }
-        val safe = name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").trim().ifEmpty { "download" }
-        val item = DownloadItem(id = id, name = name.ifBlank { safe }, url = url, path = File(dir, "$id-$safe.$ext").path)
-        update { it + item }
-        pump()
-        return true
+        return enqueueBatch(listOf(name to url)) == 1
     }
 
+    @Synchronized
+    fun enqueueBatch(entries: List<Pair<String, String>>): Int {
+        val seen = _items.value.mapTo(hashSetOf()) { it.url }
+        val additions = entries.mapNotNull { (name, raw) ->
+            val url = raw.trim()
+            if (!(url.startsWith("https://") || url.startsWith("http://")) || !seen.add(url)) return@mapNotNull null
+            val id = java.util.UUID.randomUUID().toString()
+            val ext = url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "mkv")
+                .takeIf { it.matches(Regex("[a-zA-Z0-9]{1,5}")) } ?: "mkv"
+            val safe = name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").trim().take(64).ifEmpty { "download" }
+            DownloadItem(id, name.ifBlank { safe }, url, File(dir, "$id-$safe.$ext").path)
+        }
+        if (additions.isNotEmpty()) {
+            update { it + additions }
+            pump()
+        }
+        return additions.size
+    }
+
+    @Synchronized
     fun pause(id: String) {
         update { list -> list.map { if (it.id == id && (it.status == "queued" || it.status == "downloading")) it.copy(status = "paused") else it } }
         if (currentId == id) current?.cancel()
@@ -82,29 +95,39 @@ object DownloadQueue {
         pump()
     }
 
+    @Synchronized
     fun delete(id: String) {
-        if (currentId == id) current?.cancel()
         val item = _items.value.firstOrNull { it.id == id } ?: return
         update { list -> list.filterNot { it.id == id } }
+        if (currentId == id) current?.cancel()
         File(item.path).delete()
     }
 
+    @Synchronized
     private fun pump() {
-        if (current?.isActive == true) return
+        if (current != null) return
         val next = _items.value.firstOrNull { it.status == "queued" } ?: return
-        currentId = next.id
-        current = scope.launch {
+        val worker = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 download(next.id)
-            } catch (_: CancellationException) {
-                // paused or deleted by the user: keep the partial file and move on
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                fail(next.id, e.message)
-            } finally {
-                currentId = null
+                if (isActive) fail(next.id, e.message)
             }
-            pump()
         }
+        currentId = next.id
+        current = worker
+        worker.invokeOnCompletion {
+            synchronized(DownloadQueue) {
+                if (current === worker) {
+                    current = null
+                    currentId = null
+                    pump()
+                }
+            }
+        }
+        worker.start()
     }
 
     private suspend fun download(id: String) {
@@ -114,14 +137,16 @@ object DownloadQueue {
         val req = Request.Builder().url(item.url).header("User-Agent", DEFAULT_UA)
             .apply { if (have > 0) header("Range", "bytes=$have-") }
             .build()
+        val worker = currentCoroutineContext()
         http.newCall(req).execute().use { r ->
+            worker.ensureActive()
             if (!r.isSuccessful && r.code != 206) { fail(id, "HTTP ${r.code}"); return }
             val body = r.body ?: run { fail(id, "empty response"); return }
             val resumed = r.code == 206 && have > 0
             var got = if (resumed) have else 0L
             if (!resumed && file.exists()) file.delete()
             val total = body.contentLength().let { if (it > 0) it + got else -1L }
-            update { list -> list.map { if (it.id == id) it.copy(status = "downloading", received = got, total = total, error = null) else it } }
+            update { list -> list.map { if (it.id == id && it.status != "paused" && current?.isActive == true) it.copy(status = "downloading", received = got, total = total, error = null) else it } }
             body.byteStream().use { input ->
                 FileOutputStream(file, resumed).use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -140,9 +165,10 @@ object DownloadQueue {
                 }
             }
             update { list ->
-                list.map { if (it.id == id) it.copy(status = "done", received = got, total = if (total > 0) total else got) else it }
+                list.map { if (it.id == id && it.status != "paused" && current?.isActive == true) it.copy(status = "done", received = got, total = if (total > 0) total else got) else it }
             }
-            _items.value.firstOrNull { it.id == id }?.let { done -> runCatching { fetchSubtitle(done) } }
+            worker.ensureActive()
+            _items.value.firstOrNull { it.id == id && it.status == "done" }?.let { done -> runCatching { fetchSubtitle(done) } }
         }
     }
 
@@ -197,7 +223,7 @@ object DownloadQueue {
     }
 
     private fun fail(id: String, msg: String?) {
-        update { list -> list.map { if (it.id == id) it.copy(status = "error", error = msg?.let { m -> Privacy.stripUrls(m) }) else it } }
+        update { list -> list.map { if (it.id == id && it.status != "paused" && current?.isActive == true) it.copy(status = "error", error = msg?.let { m -> Privacy.stripUrls(m) }) else it } }
     }
 
     @Synchronized

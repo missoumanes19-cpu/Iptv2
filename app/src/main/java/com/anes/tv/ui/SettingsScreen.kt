@@ -294,12 +294,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             Chips(
                 listOf(
                     "horizon" to t("أفق الأفقي", "Horizon Horizontal"),
-                    "arena" to t("أفق الملعب", "Horizon Arena"),
-                    "cinematic" to t("سينمائي", "Cinematic"),
-                    "launcher" to t("مشغّل", "Launcher"),
-                    "modern" to t("حديث", "Modern"),
                     "classic" to t("كلاسيكي", "Classic"),
-                    "minimal" to t("بسيط", "Minimal"),
                 ), uiStyle,
             ) { vm.setUiStyle(it); controlStyle = store.controlStyle }
         }

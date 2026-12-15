@@ -56,8 +56,6 @@ import com.anes.tv.data.Kind
 @Composable
 private fun uiCardShape(): Shape = when (LocalUiStyle.current) {
     "classic" -> RoundedCornerShape(6.dp)
-    "minimal" -> RoundedCornerShape(4.dp)
-    "modern" -> RoundedCornerShape(18.dp)
     else -> RoundedCornerShape(12.dp)
 }
 

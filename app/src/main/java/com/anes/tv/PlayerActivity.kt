@@ -162,7 +162,7 @@ class PlayerActivity : ComponentActivity() {
     private var tracksDialog by mutableStateOf<Int?>(null)
     private var isFav by mutableStateOf(false)
     private var subUrlDialog by mutableStateOf<Boolean?>(null) // value = translate?
-    private var consentFor by mutableStateOf<Int?>(null) // 1 = from URL, 2 = from file
+    private var consentFor by mutableStateOf<Int?>(null) // 1 = from URL, 2 = from file, 3 = live
     private var subStatus by mutableStateOf<String?>(null)
     private var sideOpen by mutableStateOf(false)
     private var notice by mutableStateOf<String?>(null)
@@ -313,6 +313,12 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onTracksChanged(t: Tracks) { tracks = t }
+        override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+            renderLive(cueGroup.cues)
+        }
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (liveEnabled) resetLine()
+        }
 
     }
 
@@ -342,13 +348,13 @@ class PlayerActivity : ComponentActivity() {
     /** Smart preload: prepares a translated subtitle for a movie while it plays, then adds it as a track. */
     private fun startSmartPreload(ch: Channel) {
         smartJob?.cancel()
-        if (!store.smartSub || ch.kind != Kind.VOD || ch.url.startsWith("file:")) return
+        if (!store.smartSub || !store.translateConsent || ch.kind != Kind.VOD || ch.url.startsWith("file:")) return
         val target = store.translateLang
         smartJob = lifecycleScope.launch {
             val path = withContext(Dispatchers.IO) {
                 SmartSubtitles.prepare(this@PlayerActivity, buildHttpClient(store), store, ch.name, target) { !isActive }
             }
-            if (path != null && current.url == ch.url) loadSubtitle(null, Uri.fromFile(File(path)), false)
+            if (!liveEnabled && path != null && current.url == ch.url) loadSubtitle(null, Uri.fromFile(File(path)), false)
         }
     }
 
@@ -361,6 +367,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun play(i: Int) {
+        stopLive()
+        consentFor = null
         retryJob?.cancel()
         savePosition()
         index = i.coerceIn(0, queue.lastIndex)
@@ -467,7 +475,10 @@ class PlayerActivity : ComponentActivity() {
             .setItems(labels.toTypedArray()) { _, i ->
                 when (i) {
                     osLanguages.size -> askOpenSubsCredentials {}
-                    osLanguages.size + 1 -> store.smartSub = !store.smartSub
+                    osLanguages.size + 1 -> if (store.smartSub) {
+                    store.smartSub = false
+                    smartJob?.cancel()
+                } else startTranslateFlow(4)
                     else -> searchOpenSubs(osLanguages[i].second)
                 }
             }
@@ -686,11 +697,142 @@ class PlayerActivity : ComponentActivity() {
 
     // ------------------------------------------------------------------ external / translated subtitles
 
+    private var liveEnabled by mutableStateOf(false)
+    private var liveView: androidx.media3.ui.SubtitleView? = null
+    private var warnedLive = false
+    private var liveSource = "auto"
+    private var liveTarget = "ar"
+    private var liveText = ""
+    private var liveJob: Job? = null
+    private var clearJob: Job? = null
+    private var shownUntil = 0L
+    private var revision = 0L
+    private val liveCache = android.util.LruCache<String, String>(512)
+    private val liveTranslator by lazy { SubtitleTranslator(store.translateEmail, 4L) }
+
+    private fun toggleLive() {
+        if (liveEnabled) {
+            stopLive()
+            flash(tr("أُوقفت الترجمة الحية", "Live translation off", "Traduction désactivée"))
+        } else if (trackOptions(C.TRACK_TYPE_TEXT).none { it.supported }) {
+            flash(tr("اختر ملف ترجمة أولاً", "Add subtitles first", "Ajoutez des sous-titres"))
+            tracksDialog = C.TRACK_TYPE_TEXT
+        } else startTranslateFlow(3)
+    }
+
+    private fun startLive() {
+        val options = trackOptions(C.TRACK_TYPE_TEXT).filter { it.supported && it.group != null }
+        fun language(o: TrackOption) = o.group?.getTrackFormat(o.index)?.language.orEmpty()
+            .substringBefore('-').lowercase(java.util.Locale.ROOT)
+        val choice = options.firstOrNull { it.selected }
+            ?: options.firstOrNull { language(it) in listOf("en", "eng") }
+            ?: options.firstOrNull() ?: return
+        smartJob?.cancel()
+        liveSource = when (val lang = language(choice)) {
+            "eng" -> "en"
+            "ara" -> "ar"
+            "fra", "fre" -> "fr"
+            else -> if (lang.length == 2) lang else "auto"
+        }
+        liveTarget = store.translateLang
+        warnedLive = false
+        liveEnabled = true
+        flash(tr("الترجمة الحية مفعّلة", "Live translation on", "Traduction activée"))
+        if (choice.selected) renderLive(player.currentCues.cues)
+        else player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(requireNotNull(choice.group).mediaTrackGroup, choice.index))
+            .build()
+    }
+
+    private fun stopLive() {
+        liveEnabled = false
+        resetLine()
+    }
+
+    private fun resetLine() {
+        revision++
+        liveText = ""
+        clearJob?.cancel()
+        liveJob?.cancel()
+        liveJob = null
+        shownUntil = 0L
+        liveView?.setCues(emptyList())
+        playerView?.subtitleView?.visibility = android.view.View.VISIBLE
+    }
+
+    private fun holdLine() {
+        clearJob?.cancel()
+        clearJob = lifecycleScope.launch {
+            delay((shownUntil - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            liveView?.setCues(emptyList())
+            playerView?.subtitleView?.visibility = android.view.View.VISIBLE
+        }
+    }
+
+    private fun showLine(text: String) {
+        val view = liveView ?: return
+        playerView?.subtitleView?.visibility = android.view.View.INVISIBLE
+        view.setCues(listOf(Cue.Builder().setText(text).build()))
+        shownUntil = android.os.SystemClock.elapsedRealtime() + (1200L + text.length * 60L).coerceIn(1500L, 7000L)
+        if (liveText.isEmpty()) holdLine()
+    }
+
+    private fun renderLive(cues: List<Cue>) {
+        if (!liveEnabled) return
+        if (cues.any { it.bitmap != null }) {
+            stopLive()
+            flash(tr("لا يمكن ترجمة الصور، اختر مسارًا نصيًا", "Select a text-based subtitle track"))
+            return
+        }
+        val text = SubtitleTranslator.clean(cues.mapNotNull { it.text?.toString() }.joinToString(" "))
+        if (text == liveText) return
+        if (text.isEmpty()) {
+            liveText = ""
+            holdLine()
+            return
+        }
+        resetLine()
+        liveText = text
+        if (liveSource == liveTarget || text.length > 4500) return
+        val key = "$liveSource|$liveTarget|$text"
+        liveCache.get(key)?.let { showLine(it); return }
+        val ticket = revision
+        val source = liveSource
+        val target = liveTarget
+        val translator = liveTranslator
+        liveJob = lifecycleScope.launch {
+            try {
+                val result = translator.translateLive(text, source, target)
+                if (isActive && liveEnabled && ticket == revision) {
+                    warnedLive = false
+                    liveCache.put(key, result)
+                    showLine(result)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (liveEnabled && ticket == revision && !warnedLive) {
+                    warnedLive = true
+                    android.widget.Toast.makeText(this@PlayerActivity,
+                        tr("تعذرت الترجمة، سيظهر النص الأصلي. تحقق من الاتصال.", "Translation unavailable. Showing original captions. Check your connection."),
+                        android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     private fun startTranslateFlow(kind: Int) {
         if (store.translateConsent) proceedTranslate(kind) else consentFor = kind
     }
 
     private fun proceedTranslate(kind: Int) {
+        if (kind == 3) return startLive()
+        if (kind == 4) {
+            store.smartSub = true
+            if (!liveEnabled) startSmartPreload(current)
+            return
+        }
         if (kind == 1) subUrlDialog = true else { pickTranslate = true; pickSubtitle.launch(arrayOf("*/*")) }
     }
 
@@ -699,18 +841,19 @@ class PlayerActivity : ComponentActivity() {
 
     /** Applies the saved subtitle style to the live subtitle view (no reload needed). */
     private fun applySubtitleStyle() {
-        val sv = playerView?.subtitleView ?: return
-        sv.setStyle(
-            CaptionStyleCompat(
-                0xFF000000.toInt() or store.subtitleColor,
-                store.subtitleBg,
-                android.graphics.Color.TRANSPARENT,
-                CaptionStyleCompat.EDGE_TYPE_NONE,
-                android.graphics.Color.WHITE,
-                null,
-            ),
-        )
-        sv.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, store.subtitleSize.toFloat())
+        for (sv in listOfNotNull(playerView?.subtitleView, liveView)) {
+            sv.setStyle(
+                CaptionStyleCompat(
+                    0xFF000000.toInt() or store.subtitleColor,
+                    store.subtitleBg,
+                    android.graphics.Color.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_NONE,
+                    android.graphics.Color.WHITE,
+                    null,
+                ),
+            )
+            sv.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, store.subtitleSize.toFloat())
+        }
     }
 
     private fun showSubtitleStyleMenu() {
@@ -741,6 +884,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun addSubtitle(file: File) {
+        stopLive()
         val cur = player.currentMediaItem ?: return
         val mime = if (file.extension.equals("ass", true)) MimeTypes.TEXT_SSA else MimeTypes.APPLICATION_SUBRIP
         val sub = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file))
@@ -751,6 +895,7 @@ class PlayerActivity : ComponentActivity() {
         val pos = if (durationMs > 0) player.currentPosition else C.TIME_UNSET
         val resume = player.playWhenReady
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
         player.setMediaItem(cur.buildUpon().setSubtitleConfigurations(listOf(sub)).build(), pos)
         player.prepare()
@@ -859,6 +1004,7 @@ class PlayerActivity : ComponentActivity() {
                             setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                             player = this@PlayerActivity.player
                             playerView = this
+                            liveView = androidx.media3.ui.SubtitleView(ctx).also { addView(it, -1, -1) }
                             applySubtitleStyle()
                         }
                     },
@@ -952,6 +1098,7 @@ class PlayerActivity : ComponentActivity() {
             brightness = brightness,
             showSide = sideOpen,
             notice = notice,
+            liveTranslation = liveEnabled,
         )
         val actions = ChromeActions(
             onTogglePlay = { togglePlay() },
@@ -970,7 +1117,7 @@ class PlayerActivity : ComponentActivity() {
             onExit = { finish() },
             onTranslateArabic = { translateToArabic() },
             onSeekTo = { f -> if (seekable) player.seekTo((f * durationMs).toLong()) },
-            onLiveTranslate = { showOpenSubsMenu() },
+            onLiveTranslate = { toggleLive() },
             onSubtitleStyle = { showSubtitleStyleMenu() },
             onSettings = { showAdvancedMenu() },
             onChannels = { sideOpen = !sideOpen; showControls() },
@@ -1013,7 +1160,17 @@ class PlayerActivity : ComponentActivity() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isText) {
+                        TrackRow(tr("بحث في OpenSubtitles", "Search OpenSubtitles", "Rechercher sur OpenSubtitles"), false) {
+                            tracksDialog = null
+                            showOpenSubsMenu()
+                        }
+                        TrackRow(tr("إضافة ملف ترجمة", "Add subtitle file", "Ajouter un fichier"), false) {
+                            tracksDialog = null
+                            pickTranslate = false
+                            pickSubtitle.launch(arrayOf("*/*"))
+                        }
                         TrackRow(stringResource(R.string.player_off), textOff) {
+                            stopLive()
                             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
                             tracksDialog = null; showControls()
@@ -1027,6 +1184,7 @@ class PlayerActivity : ComponentActivity() {
                         ) {
                             val g = o.group
                             if (o.supported && g != null) {
+                                if (isText) stopLive()
                                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                                     .setTrackTypeDisabled(type, false)
                                     .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, o.index))
@@ -1068,8 +1226,8 @@ class PlayerActivity : ComponentActivity() {
             text = {
                 Text(
                     tr(
-                        "سيتم إرسال نص الترجمة إلى خدمة MyMemory الخارجية لترجمته. الخدمة المجانية لها حصة يومية محدودة. هل توافق؟",
-                        "The subtitle text will be sent to the external MyMemory service for translation. The free service has a limited daily quota. Continue?",
+                        "سيُرسل نص الترجمة إلى Google، وعند تعذّر الترجمة إلى MyMemory مع بريد الترجمة إن أضفته. قد تنطبق حدود استخدام. هل توافق؟",
+                        "Subtitle text goes to Google and, on failure, to MyMemory with your optional translation email. Usage limits may apply. Continue?",
                     )
                 )
             },
