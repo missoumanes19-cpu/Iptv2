@@ -35,7 +35,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PullToRefreshBox
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -241,11 +240,7 @@ fun MatchScheduleScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(8.dp))
 
-            PullToRefreshBox(
-                isRefreshing = refreshing,
-                onRefresh = { refresh() },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
