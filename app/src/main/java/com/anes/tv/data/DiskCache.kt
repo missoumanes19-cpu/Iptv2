@@ -20,6 +20,17 @@ class DiskCache(private val dir: File, private val ttlMs: Long = 6 * 3600_000L) 
         }
     }
 
+    /** The last saved copy even when it is older than the TTL: used when the server cannot be reached. */
+    fun getStale(key: String): String? {
+        val f = file(key)
+        if (!f.exists()) return null
+        return try {
+            GZIPInputStream(f.inputStream().buffered()).bufferedReader().use { it.readText() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun put(key: String, text: String) {
         try {
             GZIPOutputStream(file(key).outputStream().buffered()).bufferedWriter().use { it.write(text) }

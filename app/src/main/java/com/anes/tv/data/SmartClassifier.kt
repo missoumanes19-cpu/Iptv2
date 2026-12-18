@@ -1,0 +1,110 @@
+package com.anes.tv.data
+
+import java.text.Normalizer
+import java.util.Locale
+
+/**
+ * Offline keyword classifier. It reads only the text the playlist gives (name, group, tvg-id),
+ * so it needs no API key and no network.
+ */
+object SmartClassifier {
+
+    // Order matters: the first category with a matching keyword wins.
+    // "Documentary" is checked before "News" so "Al Jazeera Documentary" stays a documentary.
+    private val rawCategories: List<Pair<ChannelCategory, List<String>>> = listOf(
+        ChannelCategory.QURAN to listOf(
+            "quran", "قرآن", "islamic", "دين", "إسلام", "makkah", "madinah", "sunnah",
+            "iqraa", "almajd", "alresalah", "tilawah", "الحرم"
+        ),
+        ChannelCategory.DOCUMENTARY to listOf(
+            "doc", "documentary", "وثائقي", "nat geo", "national geographic", "discovery",
+            "history", "arte", "rmc decouverte", "animal planet", "aljazeera documentary"
+        ),
+        ChannelCategory.KIDS to listOf(
+            "kids", "cartoon", "أطفال", "كرتون", "spacetoon", "mbc3", "cn", "cartoon network",
+            "disney", "nick", "nickelodeon", "gulli", "toyor", "majid", "boomerang", "anime"
+        ),
+        ChannelCategory.MUSIC to listOf(
+            "music", "أغاني", "موسيقى", "mtv", "mazzika", "rotana music", "wanasah", "nrj",
+            "trace", "vevo", "hits", "concert", "rai", "radio"
+        ),
+        ChannelCategory.NEWS to listOf(
+            "news", "أخبار", "aljazeera", "الجزيرة", "alarabiya", "العربية", "sky news", "bbc",
+            "cnn", "france 24", "euronews", "rt", "cnews", "bfm", "dw"
+        ),
+        ChannelCategory.SPORTS to listOf(
+            "sport", "رياضة", "bein", "ssc", "alkass", "dazn", "espn", "eurosport", "canal+",
+            "viaplay", "setanta", "arena", "f1", "nba", "nfl", "real madrid tv", "mutv",
+            "al ahly tv", "el heddaf", "equidia"
+        ),
+        ChannelCategory.MOVIES to listOf(
+            "movie", "film", "cinema", "أفلام", "سينما", "hbo", "mbc2", "mbc max", "rotana cinema",
+            "osn", "fox movies", "netflix", "starz", "showtime", "action", "drama", "bollywood"
+        ),
+    )
+
+    private val rawLanguages: List<Pair<ChannelLanguage, List<String>>> = listOf(
+        ChannelLanguage.AR to listOf("ar", "arab", "arabic", "dz", "algeria", "eg", "ksa", "ma", "tn"),
+        ChannelLanguage.FR to listOf(
+            "fr", "france", "french", "fr:", "canal+", "bfm", "cnews", "rmc", "arte", "gulli", "tf1", "m6"
+        ),
+        ChannelLanguage.EN to listOf(
+            "en", "uk", "us", "usa", "eng", "english", "bbc", "cnn", "sky", "espn", "hbo", "fox"
+        ),
+    )
+
+    private val categories = rawCategories.map { (c, kws) -> c to kws.map(::norm) }
+    private val languages = rawLanguages.map { (l, kws) -> l to kws.map(::norm) }
+    private val splitter = Regex("[^\\p{L}\\p{N}]+")
+
+    /** Lower case, accents removed, and the common Arabic spelling variants unified. */
+    private fun norm(s: String): String =
+        Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace('ى', 'ي').replace('ة', 'ه')
+
+    /**
+     * Short words (up to 3 letters, like "cn", "rt", "ar") must match a whole word, so "cnn" is not "cn".
+     * Longer words and phrases ("sport", "canal+", "fr:") match as substrings.
+     */
+    private fun hit(hay: String, tokens: Set<String>, keyword: String): Boolean =
+        if (keyword.length > 3 || keyword.any { !it.isLetterOrDigit() }) hay.contains(keyword)
+        else keyword in tokens
+
+    private fun tokenize(hay: String): Set<String> =
+        hay.split(splitter).filter { it.isNotEmpty() }.toSet()
+
+    fun classify(ch: Channel): Channel {
+        val raw = "${ch.name} | ${ch.group} | ${ch.epgId.orEmpty()}"
+        val hay = norm(raw)
+        val tokens = tokenize(hay)
+        val category = categories
+            .firstOrNull { (_, kws) -> kws.any { hit(hay, tokens, it) } }
+            ?.first ?: ChannelCategory.OTHER
+        return ch.copy(category = category, language = languageOf(raw, hay, tokens))
+    }
+
+    /** Arabic script wins first, then the French keywords, then the English ones. */
+    fun languageOf(raw: String, hay: String, tokens: Set<String>): ChannelLanguage {
+        if (raw.any { it in '\u0600'..'\u06FF' }) return ChannelLanguage.AR
+        for ((lang, kws) in languages) {
+            if (kws.any { hit(hay, tokens, it) }) return lang
+        }
+        return ChannelLanguage.OTHER
+    }
+}
+
+/** Orders channels by the app language. Inside one language, the playlist order is kept (stable sort). */
+object LanguageSorter {
+    fun order(appLang: String): List<ChannelLanguage> = when (appLang) {
+        "fr" -> listOf(ChannelLanguage.FR, ChannelLanguage.AR, ChannelLanguage.EN, ChannelLanguage.OTHER)
+        "en" -> listOf(ChannelLanguage.EN, ChannelLanguage.AR, ChannelLanguage.FR, ChannelLanguage.OTHER)
+        else -> listOf(ChannelLanguage.AR, ChannelLanguage.FR, ChannelLanguage.EN, ChannelLanguage.OTHER)
+    }
+
+    fun sort(list: List<Channel>, appLang: String): List<Channel> {
+        val rank = order(appLang).withIndex().associate { (i, lang) -> lang to i }
+        return list.sortedBy { rank[it.language] ?: Int.MAX_VALUE }
+    }
+}

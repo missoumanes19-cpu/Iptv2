@@ -70,6 +70,7 @@
     <string name="err_user_empty">Enter the username</string>
     <string name="err_url_invalid">Enter a link starting with http or https</string>
     <string name="err_auth">Wrong credentials or expired subscription</string>
+    <string name="err_account_inactive">The subscription account is not active (%1$s)</string>
     <string name="err_http">Server responded with HTTP %1$s</string>
     <string name="err_network">Could not reach the server. Check your connection and address</string>
     <string name="err_timeout">The server is not responding (timed out)</string>

@@ -74,6 +74,7 @@
     <string name="err_user_empty">أدخل اسم المستخدم</string>
     <string name="err_url_invalid">أدخل رابطاً يبدأ بـ http أو https</string>
     <string name="err_auth">بيانات الدخول خاطئة أو انتهى الاشتراك</string>
+    <string name="err_account_inactive">حساب الاشتراك غير نشط (%1$s)</string>
     <string name="err_http">السيرفر رد بالخطأ HTTP %1$s</string>
     <string name="err_network">تعذّر الاتصال بالسيرفر. تحقق من الإنترنت والعنوان</string>
     <string name="err_timeout">السيرفر لا يستجيب (انتهت المهلة)</string>

@@ -20,9 +20,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anes.tv.MainViewModel
 import com.anes.tv.data.Channel
 import com.anes.tv.data.Kind
+import com.anes.tv.matches.MatchScheduleScreen
 import com.anes.tv.startPlayback
 
-enum class Dest { HOME, SERVERS, SETTINGS, SERIES, FEATURES, SEARCH, DOWNLOADS, DIAGNOSTICS, FFMPEG, RADIO }
+enum class Dest { HOME, SERVERS, SETTINGS, SERIES, FEATURES, SEARCH, DOWNLOADS, DIAGNOSTICS, FFMPEG, RADIO, MATCHES, CATEGORIES }
 
 @Composable
 fun AnesApp(vm: MainViewModel) {
@@ -37,6 +38,9 @@ fun AnesApp(vm: MainViewModel) {
         if (dest == Dest.SERIES) vm.closeSeries()
         pop()
     }
+
+    val sections by vm.sections.collectAsStateWithLifecycle()
+    val allChannels = remember(sections) { sections.values.flatMap { it.items } }
 
     val snack = remember { SnackbarHostState() }
     val msg by vm.message.collectAsStateWithLifecycle()
@@ -94,6 +98,8 @@ fun AnesApp(vm: MainViewModel) {
                 Dest.DIAGNOSTICS -> DiagnosticsScreen(vm, onBack = { pop() })
                 Dest.FFMPEG -> FfmpegToolsScreen(onBack = { pop() })
                 Dest.RADIO -> RadioScreen(onBack = { pop() })
+                Dest.MATCHES -> MatchScheduleScreen(onBack = { pop() })
+                Dest.CATEGORIES -> CategoriesScreen(channels = allChannels, onBack = { pop() })
                 Dest.SERIES -> SeriesScreen(vm, onBack = { vm.closeSeries(); pop() }, onPlay = play)
             }
         }

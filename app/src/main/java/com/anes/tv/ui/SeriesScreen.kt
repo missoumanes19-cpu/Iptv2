@@ -68,7 +68,7 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
             }
         }
         when {
-            s.loading -> LoadingBox()
+            s.loading -> LoadingPercentBox(s.progress)
             s.error != null -> MessageBox(s.error, action = stringResource(R.string.retry) to { vm.openSeries(s.series) })
             s.episodes.isEmpty() -> MessageBox(stringResource(R.string.no_episodes))
             else -> {
@@ -89,7 +89,9 @@ fun SeriesScreen(vm: MainViewModel, onBack: () -> Unit, onPlay: (List<Channel>, 
                 MediaRail(eps, vertical = true, spacing = if (LocalUiStyle.current == "horizon") 4.dp else 10.dp, padding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) { i, ep ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ChannelRow(ep, favorites.any { it.favKey == ep.favKey }, { onPlay(eps, i) }, { vm.toggleFavorite(ep) }, Modifier.weight(1f))
-                        MediaDownload(ep, expanded = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600)
+                        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+                        CcAiButton(ep, expanded = wide)
+                        MediaDownload(ep, expanded = wide)
                     }
                 }
             }

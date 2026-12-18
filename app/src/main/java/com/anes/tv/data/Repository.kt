@@ -3,7 +3,7 @@ package com.anes.tv.data
 import android.content.Context
 import android.net.Uri
 import com.anes.tv.R
-import com.anes.tv.features.StalkerClient
+import com.anes.tv.features.StalkerLinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -15,6 +15,15 @@ class Repository(context: Context, val store: Store) {
     val cache = DiskCache(File(app.cacheDir, "http"))
     val xtream = XtreamApi(client, cache)
 
+    /** True when a list was shown from an older saved copy because its server could not be reached. */
+    @Volatile var servedStale = false
+    fun takeStale(): Boolean {
+        val v = servedStale || xtream.servedStale
+        servedStale = false
+        xtream.servedStale = false
+        return v
+    }
+
     private val m3uDir get() = File(app.filesDir, "m3u").also { it.mkdirs() }
     private fun fileFor(p: Profile) = File(m3uDir, p.url.removePrefix("file:") + ".m3u")
 
@@ -22,49 +31,78 @@ class Repository(context: Context, val store: Store) {
         xtream.login(host, user, pass)
     }
 
-    suspend fun load(profile: Profile, kind: Kind, force: Boolean): List<Channel> = when (profile.type) {
+    suspend fun load(profile: Profile, kind: Kind, force: Boolean, onProgress: ((Int) -> Unit)? = null): List<Channel> = when (profile.type) {
         ProfileType.XTREAM -> xtream.streams(
             profile.host, profile.user, profile.pass, kind,
             liveExt = store.liveFormat.takeIf { it == "m3u8" } ?: "ts",
             uncategorized = app.getString(R.string.uncategorized),
             force = force,
+            onProgress = onProgress,
         )
-        ProfileType.M3U_URL -> if (kind == Kind.LIVE) m3uFromUrl(profile.url, force) else emptyList()
-        ProfileType.M3U_FILE -> if (kind == Kind.LIVE) m3uFromFile(profile) else emptyList()
+        ProfileType.M3U_URL -> if (kind == Kind.SERIES) emptyList() else m3uFromUrl(profile.url, force, onProgress).ofKind(kind)
+        ProfileType.M3U_FILE -> if (kind == Kind.SERIES) emptyList() else m3uFromFile(profile).ofKind(kind)
         ProfileType.STALKER -> if (kind == Kind.LIVE) stalkerChannels(profile) else emptyList()
     }
 
-    suspend fun episodes(profile: Profile, seriesId: String): List<Channel> =
+    suspend fun episodes(profile: Profile, seriesId: String, onProgress: ((Int) -> Unit)? = null): List<Channel> =
         xtream.episodes(profile.host, profile.user, profile.pass, seriesId,
-            seasonLabel = { app.getString(R.string.season_fmt, it) })
+            seasonLabel = { app.getString(R.string.season_fmt, it) }, onProgress = onProgress)
 
+
+    /** M3U lists mix live streams and movies: keep the part the section asks for. */
+    private fun List<Channel>.ofKind(kind: Kind): List<Channel> {
+        val part = filter { it.kind == kind }
+        if (part.isNotEmpty()) return part
+        // A playlist made only of video-file links is still a channel list.
+        if (kind == Kind.LIVE && isNotEmpty()) return this
+        throw UserError(R.string.err_no_channels)
+    }
 
     private suspend fun stalkerChannels(profile: Profile): List<Channel> = withContext(Dispatchers.IO) {
-        val client = StalkerClient(profile.url, profile.mac)
+        val client = StalkerLinks.client(profile.url, profile.mac)
+        val genres = runCatching { client.loadGenres() }.getOrDefault(emptyMap())
         val rows = client.loadChannels()
+        val root = client.root()
         val channels = rows.mapNotNull { row ->
             val id = row.optString("id").ifBlank { row.optString("ch_id") }
             val name = row.optString("name").ifBlank { row.optString("title") }
             val cmd = row.optString("cmd")
             if (id.isBlank() || name.isBlank() || cmd.isBlank()) return@mapNotNull null
-            val logo = row.optString("logo").ifBlank { row.optString("screenshot_uri") }
+            var logo = row.optString("logo").ifBlank { row.optString("screenshot_uri") }
+            if (logo.startsWith("/")) logo = root + logo
             val group = row.optString("tv_genre_title").ifBlank { row.optString("genre_title") }
-            val stream = runCatching { client.createLink(cmd) }.getOrDefault("")
-            if (stream.isBlank()) null else Channel(id, name, group, logo, stream,
+                .ifBlank { genres[row.optString("tv_genre_id")].orEmpty() }
+                .ifBlank { app.getString(R.string.uncategorized) }
+            // The playable link is requested when the channel is opened (see StalkerLinks).
+            Channel(id, name, group, logo, StalkerLinks.wrap(cmd),
                 epgId = row.optString("xmltv_id").ifBlank { null }, kind = Kind.LIVE)
         }
         if (channels.isEmpty()) throw IllegalStateException("لم يعرض Portal قنوات قابلة للتشغيل؛ قد يتطلب مزودك معرّف جهاز أو جلسة إضافية")
         channels
     }
 
-    private suspend fun m3uFromUrl(url: String, force: Boolean): List<Channel> {
+    private suspend fun m3uFromUrl(url: String, force: Boolean, onProgress: ((Int) -> Unit)? = null): List<Channel> {
         val http = url.toHttpUrlOrNull() ?: throw UserError(R.string.err_host_invalid)
         val key = http.toString()
         val cached = if (force) null else cache.get(key)
-        val text = cached ?: client.fetchText(http)
+        if (cached != null) onProgress?.invoke(100)
+        var fresh = cached == null
+        val text = cached ?: try {
+            client.fetchText(http, onProgress)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Playlist host unreachable: keep working with the last saved copy.
+            val old = if (e is UserError && e.res == R.string.err_auth) null else cache.getStale(key)
+            if (old == null) throw e
+            servedStale = true
+            fresh = false
+            onProgress?.invoke(100)
+            old
+        }
         val list = withContext(Dispatchers.Default) { M3uParser.parse(text) }
         if (list.isEmpty()) throw UserError(R.string.err_no_channels)
-        if (cached == null) cache.put(key, text)
+        if (cached == null && fresh) cache.put(key, text)
         return list
     }
 

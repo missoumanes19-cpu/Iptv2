@@ -16,6 +16,9 @@ import org.json.JSONObject
 
 class XtreamApi(private val client: OkHttpClient, private val cache: DiskCache) {
 
+    /** True when the last list was served from an older saved copy because the server could not be reached. */
+    @Volatile var servedStale = false
+
     private fun action(kind: Kind) = when (kind) {
         Kind.LIVE -> "get_live_streams"
         Kind.VOD -> "get_vod_streams"
@@ -32,6 +35,10 @@ class XtreamApi(private val client: OkHttpClient, private val cache: DiskCache) 
     suspend fun login(host: String, user: String, pass: String): JSONObject {
         val data = call(host, user, pass, "", force = true)
         if (data !is JSONObject || !data.has("user_info")) throw UserError(R.string.err_unexpected)
+        val status = data.optJSONObject("user_info")?.optString("status").orEmpty()
+        if (status.isNotEmpty() && !status.equals("Active", ignoreCase = true)) {
+            throw UserError(R.string.err_account_inactive, status)
+        }
         return data
     }
 
@@ -42,7 +49,7 @@ class XtreamApi(private val client: OkHttpClient, private val cache: DiskCache) 
 
     suspend fun streams(
         host: String, user: String, pass: String, kind: Kind,
-        liveExt: String, uncategorized: String, force: Boolean = false,
+        liveExt: String, uncategorized: String, force: Boolean = false, onProgress: ((Int) -> Unit)? = null,
     ): List<Channel> = coroutineScope {
         // Categories are optional and small; fetch them in parallel with the big list.
         val cats = async {
@@ -54,7 +61,7 @@ class XtreamApi(private val client: OkHttpClient, private val cache: DiskCache) 
                 emptyList()
             }
         }
-        val arr = call(host, user, pass, action(kind), force = force) as? JSONArray ?: JSONArray()
+        val arr = call(host, user, pass, action(kind), force = force, onProgress = onProgress) as? JSONArray ?: JSONArray()
         val names = cats.await().associate { it.id to it.name }
         withContext(Dispatchers.Default) {
             XtreamParsers.streams(arr, host, user, pass, kind, liveExt, names, uncategorized)
@@ -63,9 +70,9 @@ class XtreamApi(private val client: OkHttpClient, private val cache: DiskCache) 
 
     suspend fun episodes(
         host: String, user: String, pass: String, seriesId: String,
-        seasonLabel: (String) -> String, force: Boolean = false,
+        seasonLabel: (String) -> String, force: Boolean = false, onProgress: ((Int) -> Unit)? = null,
     ): List<Channel> {
-        val info = call(host, user, pass, "get_series_info", mapOf("series_id" to seriesId), force) as? JSONObject
+        val info = call(host, user, pass, "get_series_info", mapOf("series_id" to seriesId), force, onProgress) as? JSONObject
             ?: return emptyList()
         return XtreamParsers.episodes(info, host, user, pass, seasonLabel)
     }
@@ -92,7 +99,7 @@ class XtreamApi(private val client: OkHttpClient, private val cache: DiskCache) 
 
     private suspend fun call(
         host: String, user: String, pass: String, action: String,
-        extra: Map<String, String> = emptyMap(), force: Boolean = false,
+        extra: Map<String, String> = emptyMap(), force: Boolean = false, onProgress: ((Int) -> Unit)? = null,
     ): Any {
         val base = "$host/player_api.php".toHttpUrlOrNull() ?: throw UserError(R.string.err_host_invalid)
         val url: HttpUrl = base.newBuilder()
@@ -105,10 +112,26 @@ class XtreamApi(private val client: OkHttpClient, private val cache: DiskCache) 
             .build()
         val key = url.toString()
         val cached = if (force) null else cache.get(key)
-        val text = cached ?: client.fetchText(url)
+        if (cached != null) onProgress?.invoke(100)
+        // Big lists only: when the server is down, show the last good copy instead of an empty screen.
+        val isList = action.startsWith("get_") && action != "get_series_info" && action != "get_short_epg"
+        var fresh = cached == null
+        val text = cached ?: try {
+            client.fetchText(url, onProgress)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val wrongLogin = e is UserError && e.res == R.string.err_auth
+            val old = if (isList && !wrongLogin) cache.getStale(key) else null
+            if (old == null) throw e
+            servedStale = true
+            fresh = false
+            onProgress?.invoke(100)
+            old
+        }
         val data = withContext(Dispatchers.Default) { parse(text) }
         validate(data, action)
-        if (cached == null) cache.put(key, text)
+        if (cached == null && fresh) cache.put(key, text)
         return data
     }
 

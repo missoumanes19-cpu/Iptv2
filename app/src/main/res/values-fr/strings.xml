@@ -89,6 +89,7 @@
     <string name="err_user_empty">Saisissez le nom d\'utilisateur</string>
     <string name="err_url_invalid">Saisissez un lien commençant par http ou https</string>
     <string name="err_auth">Identifiants incorrects ou abonnement expiré</string>
+    <string name="err_account_inactive">Le compte d\'abonnement n\'est pas actif (%1$s)</string>
     <string name="err_http">Le serveur a répondu avec l\'erreur HTTP %1$s</string>
     <string name="err_network">Connexion au serveur impossible. Vérifiez Internet et l\'adresse</string>
     <string name="err_timeout">Le serveur ne répond pas (délai dépassé)</string>

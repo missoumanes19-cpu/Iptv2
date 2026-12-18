@@ -29,7 +29,7 @@ private fun String.pick(ar: String, en: String, fr: String) = when (this) {
 /** "CC AI": translates the movie's subtitle in advance (with a percentage), so Play starts with it ready. */
 @Composable
 internal fun CcAiButton(item: Channel, expanded: Boolean) {
-    if (item.kind != Kind.VOD) return
+    if (item.kind == Kind.LIVE) return
     val context = LocalContext.current
     val lang = context.resources.configuration.locale.language
     val store = remember(context) { Store(context) }
@@ -49,7 +49,7 @@ internal fun CcAiButton(item: Channel, expanded: Boolean) {
         failed -> lang.pick("إعادة", "Retry", "Réessayer")
         else -> "CC AI"
     }
-    val description = lang.pick("ترجمة الفيلم مسبقاً", "Translate the movie subtitles in advance", "Traduire les sous-titres à l'avance")
+    val description = lang.pick("ترجمة المحتوى مسبقاً", "Translate subtitles in advance", "Traduire les sous-titres à l'avance")
 
     TvCard(
         onClick = {

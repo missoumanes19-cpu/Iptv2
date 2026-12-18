@@ -93,7 +93,7 @@ internal fun PremiumBrowser(cats: List<Triple<String,String,Int>>, category: Str
                 TvCard({ change(id) }, selected = category == id, shape = RoundedCornerShape(24.dp)) {
                     Row(Modifier.padding(horizontal = 15.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(title, color = if (category == id) champagne else Color.White, maxLines = 1)
-                        Text(count.toString(), color = champagne, fontWeight = FontWeight.Bold)
+                        if (count >= 0) Text(count.toString(), color = champagne, fontWeight = FontWeight.Bold)
                     }
                 }
             }

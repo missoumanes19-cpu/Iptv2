@@ -24,23 +24,46 @@ object RemoteServerConfig {
             throw MessageError(root.optString("message").ifBlank { "السيرفر تحت الصيانة حالياً" })
         }
 
-        val arr = root.optJSONArray("xtream_servers")
-            ?: throw MessageError("ملف JSON لا يحتوي على xtream_servers")
+        val xtream = root.optJSONArray("xtream_servers")
+        val m3uList = root.optJSONArray("m3u_servers")
+        val stalkerList = root.optJSONArray("stalker_servers") ?: root.optJSONArray("stalker_portals")
+        if (xtream == null && m3uList == null && stalkerList == null) {
+            throw MessageError("ملف JSON لا يحتوي على xtream_servers")
+        }
         val result = ArrayList<Profile>()
-        for (i in 0 until arr.length()) {
-            val item = arr.optJSONObject(i) ?: continue
+        fun isHttp(v: String) = v.startsWith("https://", true) || v.startsWith("http://", true)
+
+        for (i in 0 until (xtream?.length() ?: 0)) {
+            val item = xtream?.optJSONObject(i) ?: continue
             val name = item.optString("server_name").trim().ifBlank { "Server ${i + 1}" }
             val host = item.optString("host").trim()
             val user = item.optString("username").trim()
             val pass = item.optString("password")
             val m3u = item.optString("m3u_url").trim()
             if (host.isNotBlank() && user.isNotBlank() && pass.isNotBlank()) {
-                val normalizedHost = host.trimEnd('/')
-                if (normalizedHost.toHttpUrlOrNull() != null) {
-                    result += Profile(ProfileType.XTREAM, name, host = normalizedHost, user = user, pass = pass)
+                // Tolerate "host:port", a trailing /c/ or a pasted player_api.php link.
+                val cleaned = runCatching { XtreamLink.parse(host).host }.getOrNull()
+                if (cleaned != null && cleaned.toHttpUrlOrNull() != null) {
+                    result += Profile(ProfileType.XTREAM, name, host = cleaned, user = user, pass = pass)
                 }
-            } else if (m3u.isNotBlank() && (m3u.startsWith("https://") || m3u.startsWith("http://"))) {
-                result += Profile(ProfileType.M3U_URL, name, url = m3u)
+            } else if (m3u.isNotBlank() && isHttp(m3u)) {
+                result += Profile(ProfileType.M3U_URL, name, url = normalizeM3uUrl(m3u))
+            }
+        }
+        for (i in 0 until (m3uList?.length() ?: 0)) {
+            val item = m3uList?.optJSONObject(i) ?: continue
+            val url = item.optString("m3u_url").ifBlank { item.optString("url") }.trim()
+            if (isHttp(url)) {
+                result += Profile(ProfileType.M3U_URL, item.optString("server_name").trim().ifBlank { "M3U ${i + 1}" }, url = normalizeM3uUrl(url))
+            }
+        }
+        for (i in 0 until (stalkerList?.length() ?: 0)) {
+            val item = stalkerList?.optJSONObject(i) ?: continue
+            val portal = item.optString("portal").ifBlank { item.optString("portal_url") }.ifBlank { item.optString("url") }.trim()
+            val mac = item.optString("mac").trim().uppercase()
+            if (portal.toHttpUrlOrNull() != null && Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$").matches(mac)) {
+                result += Profile(ProfileType.STALKER, item.optString("server_name").trim().ifBlank { "Stalker ${i + 1}" },
+                    url = portal.trimEnd('/'), mac = mac)
             }
         }
         if (result.isEmpty()) throw MessageError("لم يتم العثور على سيرفرات صالحة داخل الملف")

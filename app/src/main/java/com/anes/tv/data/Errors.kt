@@ -13,12 +13,16 @@ import java.net.UnknownHostException
 /** An error whose message is a localized string resource, safe to show to the user. */
 class UserError(@StringRes val res: Int, val arg: String? = null) : Exception()
 
+/** A temporary HTTP failure (429, 5xx...): [withRetry] tries again, then the status is shown to the user. */
+class HttpStatusException(val code: Int, val retryAfterMs: Long = 0L) : IOException("HTTP $code")
+
 /** An error carrying an already-localized message that is safe to show as is. */
 class MessageError(message: String) : IllegalStateException(message)
 
 fun Throwable.userMessage(ctx: Context): String = when (this) {
     is UserError -> if (arg != null) ctx.getString(res, arg) else ctx.getString(res)
     is MessageError -> message ?: ctx.getString(R.string.err_generic)
+    is HttpStatusException -> ctx.getString(R.string.err_http, code.toString())
     is SocketTimeoutException -> ctx.getString(R.string.err_timeout)
     is UnknownHostException -> ctx.getString(R.string.err_network)
     is JSONException -> ctx.getString(R.string.err_invalid_response)
@@ -39,7 +43,7 @@ suspend fun <T> withRetry(tries: Int = 3, block: suspend () -> T): T {
         } catch (e: IOException) {
             attempt++
             if (attempt >= tries) throw e
-            delay(500L * attempt)
+            delay(maxOf(500L * attempt, (e as? HttpStatusException)?.retryAfterMs ?: 0L).coerceAtMost(6_000L))
         }
     }
 }

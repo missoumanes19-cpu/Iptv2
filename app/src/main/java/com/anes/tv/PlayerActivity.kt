@@ -336,6 +336,10 @@ class PlayerActivity : ComponentActivity() {
         retryJob?.cancel()
         retryJob = lifecycleScope.launch {
             delay(delayMs)
+            if (com.anes.tv.features.StalkerLinks.isPending(current.url)) {
+                resolveStalker(current)
+                return@launch
+            }
             player.seekToDefaultPosition()
             player.prepare()
             player.play()
@@ -431,10 +435,50 @@ class PlayerActivity : ComponentActivity() {
         store.addHistory(ch)
         isFav = store.favorites().any { it.favKey == ch.favKey }
 
+        if (com.anes.tv.features.StalkerLinks.isPending(ch.url)) {
+            player.stop()
+            resolveStalker(ch)
+            return
+        }
+        startMedia(ch, ch.url)
+    }
+
+    private var resolveJob: Job? = null
+
+    /** Stalker links are short-lived: ask the portal for a fresh one each time the channel starts or is retried. */
+    private fun resolveStalker(ch: Channel) {
+        buffering = true
+        val profile = store.profiles().firstOrNull { it.key == store.activeKey && it.type == ProfileType.STALKER }
+        if (profile == null) {
+            error = getString(R.string.err_playback)
+            controls = true
+            return
+        }
+        resolveJob?.cancel()
+        resolveJob = lifecycleScope.launch {
+            try {
+                val real = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.anes.tv.features.StalkerLinks.resolve(profile, ch.url)
+                }
+                // The user may have zapped to another channel while the portal was answering.
+                if (queue.getOrNull(index)?.favKey == ch.favKey) startMedia(ch, real)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (queue.getOrNull(index)?.favKey == ch.favKey) {
+                    buffering = false
+                    error = getString(R.string.err_playback)
+                    controls = true
+                }
+            }
+        }
+    }
+
+    private fun startMedia(ch: Channel, streamUrl: String) {
         val item = MediaItem.Builder()
-            .setUri(ch.url)
+            .setUri(streamUrl)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(ch.name).build())
-            .apply { if (looksHls(ch.url)) setMimeType(MimeTypes.APPLICATION_M3U8) }
+            .apply { if (looksHls(streamUrl)) setMimeType(MimeTypes.APPLICATION_M3U8) }
             .build()
         player.setMediaItem(item)
         val saved = store.position(ch.url)

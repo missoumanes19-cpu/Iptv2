@@ -162,6 +162,13 @@ class Store(context: Context) {
         get() = sp.getString("active", null)
         set(v) { sp.edit().putString("active", v).apply() }
 
+    /** Small JSON blobs owned by other classes (they live in the same prefs file, so backups include them). */
+    fun getJson(key: String): String? = sp.getString(key, null)
+
+    fun putJson(key: String, value: String?) {
+        sp.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+    }
+
     // ---- profiles ----
     fun profiles(): List<Profile> = readObjects("profiles").mapNotNull { Profile.fromJson(it) }
 

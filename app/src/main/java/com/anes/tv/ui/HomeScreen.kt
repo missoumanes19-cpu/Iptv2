@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anes.tv.MainViewModel
 import com.anes.tv.R
+import com.anes.tv.data.CategoryOrganizer
+import com.anes.tv.data.CategoryPrefs
 import com.anes.tv.data.Channel
 import com.anes.tv.data.Kind
 import com.anes.tv.data.ProfileType
@@ -97,6 +99,7 @@ enum class HomeSection { MENU, LIVE, MOVIES, SERIES }
 private const val CAT_ALL = "__all"
 private const val CAT_FAV = "__fav"
 private const val CAT_RECENT = "__recent"
+private const val CAT_EDIT = "__edit"
 
 private val PanelBg = Color(0x33FFFFFF)
 private val PanelOn = Color(0x66FFFFFF)
@@ -155,6 +158,7 @@ fun HomeScreen(
                 onSection = { go(it, CAT_ALL) }, onCategory = { category = it }, onQuery = { query = it },
                 onServers = onServers, onOpenSeries = onOpenSeries, onPlay = onPlay,
                 isXtream = active?.type == ProfileType.XTREAM, hasServer = active != null,
+                hasVod = active?.type == ProfileType.XTREAM || active?.type == ProfileType.M3U_URL || active?.type == ProfileType.M3U_FILE,
             )
         }
     }
@@ -205,7 +209,12 @@ private fun HomeMenu(
     val ffmpeg = Tile(Icons.Default.Build, stringResource(R.string.tile_ffmpeg), flat = true, onClick = onFfmpeg)
     val radio = Tile(Icons.Outlined.Radio, stringResource(R.string.tile_radio), flat = true, onClick = onRadio)
     val settings = Tile(Icons.Outlined.Settings, stringResource(R.string.action_settings), flat = true, hue = 50, onClick = onSettings)
-    val reload = Tile(Icons.Outlined.Sync, stringResource(R.string.tile_reload), flat = true, hue = 160) { vm.reload() }
+    val reloadLabel = when (ctx.resources.configuration.locale.language) {
+        "ar" -> "تحديث"
+        "fr" -> "Actualiser"
+        else -> "Update"
+    }
+    val reload = Tile(Icons.Outlined.Sync, reloadLabel, flat = true, hue = 160) { vm.reload() }
     val exit = Tile(Icons.Outlined.PowerSettingsNew, stringResource(R.string.tile_exit), flat = true, hue = 0, onClick = onExit)
 
     if (LocalUiStyle.current != "classic") {
@@ -363,6 +372,7 @@ private fun HomeBrowser(
     onPlay: (List<Channel>, Int) -> Unit,
     isXtream: Boolean,
     hasServer: Boolean,
+    hasVod: Boolean = isXtream,
 ) {
     val kind = section.kind() ?: Kind.LIVE
     val sections by vm.sections.collectAsStateWithLifecycle()
@@ -391,11 +401,23 @@ private fun HomeBrowser(
                     stringResource(R.string.no_server_title), stringResource(R.string.no_server_body),
                     stringResource(R.string.action_servers) to onServers,
                 )
-                !isXtream && kind != Kind.LIVE -> MessageBox(stringResource(R.string.section_unavailable))
-                sec == null || (sec.loading && sec.items.isEmpty()) -> LoadingBox()
+                (kind == Kind.SERIES && !isXtream) || (kind == Kind.VOD && !hasVod) -> MessageBox(stringResource(R.string.section_unavailable))
+                sec == null || (sec.loading && sec.items.isEmpty()) -> LoadingPercentBox(sec?.progress)
                 sec.error != null && sec.items.isEmpty() ->
                     MessageBox(sec.error, action = stringResource(R.string.retry) to { vm.load(kind, force = true) })
                 else -> Column(Modifier.fillMaxSize()) {
+                    if (sec.loading) {
+                        val pct = sec.progress
+                        if (pct != null) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                LinearProgressIndicator(progress = { pct.coerceIn(0, 100) / 100f }, modifier = Modifier.weight(1f).height(3.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("${pct}%", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+                        }
+                    }
                     Panes(vm, section, sec.items, favorites, history, category, onCategory, query, wide, onOpenSeries, onPlay)
                 }
             }
@@ -494,21 +516,44 @@ private fun Panes(
     val favs = remember(favorites, section) { favorites.filter { it.homeSection() == section } }
     val hist = remember(history, section) { history.filter { it.homeSection() == section } }
     val favKeys = remember(favorites) { favorites.map { it.favKey }.toSet() }
-    val counts = remember(items) { items.groupingBy { it.group }.eachCount() }
-    val cats = remember(counts, favs.size, hist.size, items.size, lblRecent, lblAll, lblFav) {
+    // ---- the user's edits: package order / language-first, hidden and moved items
+    val kind = section.kind() ?: Kind.LIVE
+    val prefsByKind by vm.categoryPrefs.collectAsStateWithLifecycle()
+    val prefs = prefsByKind[kind] ?: CategoryPrefs()
+    val lang = vm.repo.store.language
+    val edited = remember(items, prefs) { CategoryOrganizer.applyItemEdits(items, prefs) }
+    val counts = remember(edited) { edited.groupingBy { it.group }.eachCount() }
+    val names = remember(edited, prefs, lang) {
+        CategoryOrganizer.orderedNames(CategoryOrganizer.serverOrder(edited), prefs, lang)
+    }
+    val lblEdit = "✎ " + pick(lang, "تعديل الباقات", "Edit packages", "Modifier les paquets")
+    val cats = remember(names, counts, prefs, favs.size, hist.size, edited.size, lblRecent, lblAll, lblFav, lblEdit) {
         buildList<Triple<String, String, Int>> {
             add(Triple(CAT_RECENT, lblRecent, hist.size))
-            add(Triple(CAT_ALL, lblAll, items.size))
+            add(Triple(CAT_ALL, lblAll, edited.size))
             add(Triple(CAT_FAV, lblFav, favs.size))
-            counts.forEach { (g, n) -> add(Triple(g, g, n)) }
+            add(Triple(CAT_EDIT, lblEdit, -1)) // count -1: shown without a number
+            names.forEach { g -> add(Triple(g, CategoryOrganizer.label(g, prefs), counts[g] ?: 0)) }
         }
     }
-    val base = remember(items, category, favs, hist) {
+    var editor by remember { mutableStateOf(false) }
+    var itemEdit by remember { mutableStateOf<Channel?>(null) }
+    val pickCategory: (String) -> Unit = { id -> if (id == CAT_EDIT) editor = true else onCategory(id) }
+    // A package that was hidden or emptied while selected: go back to "All".
+    LaunchedEffect(names, category) {
+        if (category !in setOf(CAT_ALL, CAT_FAV, CAT_RECENT) && category !in names) onCategory(CAT_ALL)
+    }
+    if (editor) CategoryEditorDialog(vm, kind, items, names, counts, prefs, lang) { editor = false }
+    itemEdit?.let { picked ->
+        val original = items.firstOrNull { it.favKey == picked.favKey }?.group ?: picked.group
+        ItemEditDialog(vm, kind, picked, original, names, picked.favKey in favorites.map { it.favKey }.toSet(), lang) { itemEdit = null }
+    }
+    val base = remember(edited, category, favs, hist) {
         when (category) {
-            CAT_ALL -> items
+            CAT_ALL -> edited
             CAT_FAV -> favs
             CAT_RECENT -> hist
-            else -> items.filter { it.group == category }
+            else -> edited.filter { it.group == category }
         }
     }
     val shown = remember(base, query) {
@@ -527,14 +572,14 @@ private fun Panes(
     }
 
     if (silver) {
-        SilverChannels(vm, cats, category, onCategory, shown, cur, favKeys, wide,
+        SilverChannels(vm, cats, category, pickCategory, shown, cur, favKeys, wide,
             select = { selKey = it.favKey }, play = ::play)
         return
     }
     if (LocalUiStyle.current == "premium") {
         androidx.compose.runtime.key(section) {
-            PremiumBrowser(cats, category, onCategory, shown, cur, favKeys, wide,
-                select = { selKey = it.favKey }, play = ::play, favorite = { vm.toggleFavorite(it) }) { item, modifier ->
+            PremiumBrowser(cats, category, pickCategory, shown, cur, favKeys, wide,
+                select = { selKey = it.favKey }, play = ::play, favorite = { itemEdit = it }) { item, modifier ->
                 Preview(vm, item, item.favKey in favKeys,
                     onPlay = { play(item, shown.indexOf(item).coerceAtLeast(0)) }, modifier = modifier)
             }
@@ -552,10 +597,10 @@ private fun Panes(
                 LazyColumn(Modifier.width(if (wide) 180.dp else 108.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(cats.size) { i ->
                         val (id, label, count) = cats[i]
-                        TvCard({ onCategory(id) }, Modifier.fillMaxWidth().height(48.dp), selected = id == category, shape = RoundedCornerShape(10.dp)) {
+                        TvCard({ pickCategory(id) }, Modifier.fillMaxWidth().height(48.dp), selected = id == category, shape = RoundedCornerShape(10.dp)) {
                             Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(label, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (id == category) aqua else Color.White)
-                                Text(count.toString(), Modifier.padding(start = 3.dp), fontSize = 13.sp, color = aqua)
+                                if (count >= 0) Text(count.toString(), Modifier.padding(start = 3.dp), fontSize = 13.sp, color = aqua)
                             }
                         }
                     }
@@ -568,7 +613,7 @@ private fun Panes(
                     itemsIndexed(shown) { i, ch ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val active = live && ch.favKey == cur?.favKey
-                            TvCard({ if (live && !active) selKey = ch.favKey else play(ch, i) }, Modifier.weight(1f).onFocusChanged { if (live && it.isFocused) selKey = ch.favKey }, selected = active, onLongClick = { vm.toggleFavorite(ch) }, shape = RoundedCornerShape(10.dp)) {
+                            TvCard({ if (live && !active) selKey = ch.favKey else play(ch, i) }, Modifier.weight(1f).onFocusChanged { if (live && it.isFocused) selKey = ch.favKey }, selected = active, onLongClick = { itemEdit = ch }, shape = RoundedCornerShape(10.dp)) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 RemoteImage(ch.logo, Modifier.width(38.dp).height(if (live) 38.dp else 48.dp).clip(RoundedCornerShape(6.dp)), if (live) ContentScale.Fit else ContentScale.Crop, kindIcon(ch.kind))
                                 Text(ch.name, Modifier.weight(1f), color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -595,13 +640,13 @@ private fun Panes(
             items(cats.size) { i ->
                 val (key, label, count) = cats[i]
                 val on = key == category
-                TvCard({ onCategory(key) }, Modifier.fillMaxWidth().padding(vertical = 2.dp), shape = RectangleShape, background = if (on) CatOn else PanelBg) {
+                TvCard({ pickCategory(key) }, Modifier.fillMaxWidth().padding(vertical = 2.dp), shape = RectangleShape, background = if (on) CatOn else PanelBg) {
                     Row(Modifier.padding(horizontal = if (wide) 12.dp else 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             fontSize = if (wide) 12.5.sp else 11.sp, color = if (on) Gold else MaterialTheme.colorScheme.onSurface,
                         )
-                        Text("$count", fontSize = if (wide) 11.sp else 10.sp, color = if (on) Gold else Color(0xB3FFFFFF))
+                        if (count >= 0) Text("$count", fontSize = if (wide) 11.sp else 10.sp, color = if (on) Gold else Color(0xB3FFFFFF))
                     }
                 }
             }
@@ -619,7 +664,7 @@ private fun Panes(
                 TvCard(
                     onClick = { if ((!wide && ch.kind != Kind.LIVE) || on) play(ch, i) else selKey = ch.favKey },
                     modifier = Modifier.fillMaxWidth().height(54.dp).onFocusChanged { if (it.isFocused && ch.kind == Kind.LIVE) selKey = ch.favKey },
-                    onLongClick = { vm.toggleFavorite(ch) },
+                    onLongClick = { itemEdit = ch },
                     shape = RoundedCornerShape(12.dp),
                     background = if (on) Color(0x663A5273) else PanelBg,
                 ) {

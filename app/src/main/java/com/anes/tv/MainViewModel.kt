@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.anes.tv.data.CategoryPrefs
+import com.anes.tv.data.CategoryPrefsStore
 import com.anes.tv.data.Channel
 import com.anes.tv.data.EpgItem
 import com.anes.tv.data.Kind
@@ -15,7 +17,7 @@ import com.anes.tv.data.Repository
 import com.anes.tv.data.RemoteServerConfig
 import com.anes.tv.data.Store
 import com.anes.tv.data.UserError
-import com.anes.tv.data.normalizeHost
+import com.anes.tv.data.XtreamLink
 import com.anes.tv.data.normalizeM3uUrl
 import com.anes.tv.data.userMessage
 import com.anes.tv.data.fetchText
@@ -31,6 +33,7 @@ data class Section(
     val loaded: Boolean = false,
     val error: String? = null,
     val items: List<Channel> = emptyList(),
+    val progress: Int? = null,
 )
 
 data class SeriesState(
@@ -38,7 +41,10 @@ data class SeriesState(
     val loading: Boolean = true,
     val error: String? = null,
     val episodes: List<Channel> = emptyList(),
+    val progress: Int? = null,
 )
+
+private const val ONLINE_KEYS = "online_profile_keys"
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val repo = Repository(app, Store(app))
@@ -58,6 +64,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** (favKey of the channel the list belongs to, its short EPG) */
     val epg = MutableStateFlow<Pair<String, List<EpgItem>>>("" to emptyList())
     val searchQuery = MutableStateFlow("")
+    private val categoryStore = CategoryPrefsStore(repo.store)
+    /** The user's package edits (order, hidden, renamed, moved items) for the active server, per section. */
+    val categoryPrefs = MutableStateFlow<Map<Kind, CategoryPrefs>>(emptyMap())
+    private val failedOnline = mutableSetOf<String>()
     val customGroups = MutableStateFlow(com.anes.tv.features.CustomGroupStore(ctx).all())
     private val groupStore by lazy { com.anes.tv.features.CustomGroupStore(ctx) }
 
@@ -88,9 +98,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearMessage() { message.value = null }
 
+    private fun tr(ar: String, en: String, fr: String): String = when (store.language) {
+        "ar" -> ar
+        "fr" -> fr
+        else -> en
+    }
+
+    // ---------------- package editor ----------------
+
+    private fun loadCategoryPrefs(p: Profile?) {
+        categoryPrefs.value = if (p == null) emptyMap() else Kind.values().associateWith { categoryStore.load(p.key, it) }
+    }
+
+    /** Applies [change] to the edits of one section of the active server and saves them. */
+    fun editCategories(kind: Kind, change: (CategoryPrefs) -> CategoryPrefs) {
+        val p = active.value ?: return
+        val next = change(categoryPrefs.value[kind] ?: categoryStore.load(p.key, kind))
+        categoryStore.save(p.key, kind, next)
+        categoryPrefs.update { it + (kind to next) }
+    }
+
     /** Clears the active source. Saved servers stay in the list. */
     fun disconnect() {
         active.value = null
+        loadCategoryPrefs(null)
         store.activeKey = null
         sections.value = emptyMap()
         seriesState.value = null
@@ -98,8 +129,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- servers ----------------
 
-    fun activate(p: Profile) {
+    fun activate(p: Profile, automatic: Boolean = false) {
+        if (!automatic) failedOnline.clear()
         active.value = p
+        loadCategoryPrefs(p)
         store.activeKey = p.key
         sections.value = emptyMap()
         seriesState.value = null
@@ -114,12 +147,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addXtream(name: String, host: String, user: String, pass: String, onSuccess: () -> Unit) = launchBusy {
         repo.store.serverType = "custom"
-        val h = normalizeHost(host)
-        val u = user.trim()
+        val link = XtreamLink.parse(host)
+        // A pasted playlist link already carries the account: use it when the fields are empty.
+        val u = user.trim().ifEmpty { link.user.orEmpty() }
+        val pw = pass.ifEmpty { link.pass.orEmpty() }
         if (u.isEmpty()) throw UserError(R.string.err_user_empty)
-        repo.verifyXtream(h, u, pass)
+        var h = link.host
+        var failure: Throwable? = null
+        var verified = false
+        for (candidate in XtreamLink.candidates(link)) {
+            try {
+                repo.verifyXtream(candidate, u, pw)
+                h = candidate
+                verified = true
+                break
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: UserError) {
+                throw e // wrong account: the other scheme will not help
+            } catch (e: Throwable) {
+                if (failure == null) failure = e
+            }
+        }
+        if (!verified) throw failure ?: UserError(R.string.err_network)
         val label = name.trim().ifEmpty { h.removePrefix("http://").removePrefix("https://") }
-        saveAndActivate(Profile(ProfileType.XTREAM, label, host = h, user = u, pass = pass))
+        saveAndActivate(Profile(ProfileType.XTREAM, label, host = h, user = u, pass = pw))
         onSuccess()
     }
 
@@ -134,6 +186,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addStalker(name: String, portalUrl: String, mac: String, onSuccess: () -> Unit) = launchBusy {
+        repo.store.serverType = "custom"
         val portal = portalUrl.trim().trimEnd('/')
         val address = mac.trim().uppercase()
         if (portal.toHttpUrlOrNull() == null) throw UserError(R.string.err_url_invalid)
@@ -144,7 +197,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             url = portal, mac = address)
         // Validate the handshake before saving the profile.
         withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.anes.tv.features.StalkerClient(portal, address).handshake()
+            // Same shared client the channel list and the player will use (it remembers the API address it found).
+            com.anes.tv.features.StalkerLinks.client(portal, address).handshake()
         }
         saveAndActivate(profile)
         onSuccess()
@@ -170,8 +224,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val httpUrl = configUrl.toHttpUrlOrNull()
             ?: throw UserError(R.string.err_url_invalid)
         if (httpUrl.scheme != "https") throw MessageError("استخدم رابط HTTPS آمن لملف الإعدادات")
-        val json = repo.client.fetchText(httpUrl)
+        val json = try {
+            repo.client.fetchText(httpUrl)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The list could not be refreshed: keep the servers saved earlier instead of failing empty-handed.
+            val saved = onlineProfiles()
+            if (source == "online" && saved.isNotEmpty()) {
+                if (active.value == null) activate(saved.first())
+                message.value = tr(
+                    "تعذّر تحديث قائمة السيرفرات، تم استخدام النسخة المحفوظة",
+                    "Could not refresh the server list; using the saved copy",
+                    "Impossible d'actualiser la liste des serveurs ; copie enregistrée utilisée",
+                )
+                onSuccess()
+                return@launchBusy
+            }
+            throw e
+        }
         val parsed = RemoteServerConfig.parse(json, source)
+        // Servers removed from the online list are removed here too; the user's own servers stay.
+        val newKeys = parsed.profiles.map { it.key }.toSet()
+        if (source == "online") {
+            onlineProfiles().filter { it.key !in newKeys && it.key != active.value?.key }.forEach { store.deleteProfile(it) }
+            store.putJson(ONLINE_KEYS, org.json.JSONArray(newKeys.toList()).toString())
+        }
         parsed.profiles.forEach { store.saveProfile(it) }
         profiles.value = store.profiles()
         if (active.value == null) {
@@ -182,11 +260,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onSuccess()
     }
 
+    /** Servers that came from the built-in online list (in saved order). */
+    private fun onlineProfiles(): List<Profile> {
+        val keys = try {
+            val a = org.json.JSONArray(store.getJson(ONLINE_KEYS) ?: "[]")
+            (0 until a.length()).map { a.optString(it) }.toSet()
+        } catch (e: org.json.JSONException) {
+            emptySet()
+        }
+        return store.profiles().filter { it.key in keys }
+    }
+
+    /** The active online server failed: switch to the next online server instead of leaving an empty screen. */
+    private fun failover(failed: Profile): Boolean {
+        if (store.serverType != "github") return false
+        val online = onlineProfiles()
+        if (online.none { it.key == failed.key }) return false
+        failedOnline.add(failed.key)
+        val next = online.firstOrNull { it.key !in failedOnline } ?: return false
+        message.value = tr(
+            "تعذّر الاتصال بالسيرفر، تم التحويل إلى: ${next.name}",
+            "Server unreachable; switched to: ${next.name}",
+            "Serveur injoignable ; bascule vers : ${next.name}",
+        )
+        activate(next, automatic = true)
+        return true
+    }
+
     fun deleteProfile(p: Profile) {
         repo.deleteProfile(p)
         profiles.value = store.profiles()
         if (active.value?.key == p.key) {
             active.value = null
+            loadCategoryPrefs(null)
             sections.value = emptyMap()
             seriesState.value = null
         }
@@ -212,15 +318,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         sections.update { it + (kind to Section(loading = true, items = if (force) cur?.items.orEmpty() else emptyList())) }
         viewModelScope.launch {
             try {
-                val items = repo.load(p, kind, force)
+                val items = repo.load(p, kind, force) { percent ->
+                    if (active.value?.key == p.key) sections.update { map -> map + (kind to (map[kind] ?: Section()).copy(progress = percent)) }
+                }
                 if (active.value?.key == p.key) {
-                    sections.update { it + (kind to Section(loaded = true, items = items)) }
+                    sections.update { it + (kind to Section(loaded = true, items = items, progress = 100)) }
+                    if (kind == Kind.LIVE) failedOnline.clear()
+                    if (repo.takeStale()) {
+                        message.value = tr(
+                            "تعذّر الاتصال بالسيرفر؛ تم عرض آخر نسخة محفوظة من القائمة",
+                            "Server unreachable; showing the last saved list",
+                            "Serveur injoignable ; dernière liste enregistrée affichée",
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 if (active.value?.key == p.key) {
-                    sections.update { it + (kind to Section(error = e.userMessage(ctx))) }
+                    val keep = cur?.items.orEmpty()
+                    if (keep.isEmpty() && kind == Kind.LIVE && failover(p)) return@launch
+                    // A failed refresh must not wipe a list that is already on screen.
+                    sections.update { it + (kind to Section(loaded = keep.isNotEmpty(), error = e.userMessage(ctx), items = keep)) }
+                    if (keep.isNotEmpty()) message.value = e.userMessage(ctx)
                 }
             }
         }
@@ -237,8 +357,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         seriesState.value = SeriesState(series)
         viewModelScope.launch {
             try {
-                val eps = repo.episodes(p, series.id)
-                seriesState.update { it?.copy(loading = false, episodes = eps) }
+                val eps = repo.episodes(p, series.id) { percent ->
+                    seriesState.update { it?.copy(progress = percent) }
+                }
+                seriesState.update { it?.copy(loading = false, episodes = eps, progress = 100) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -282,7 +404,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun reload() {
         if (active.value == null) return
         val kinds = sections.value.keys.ifEmpty { setOf(Kind.LIVE) }
-        sections.value = emptyMap()
+        // The lists stay on screen while they refresh, so a failed refresh loses nothing.
         kinds.forEach { load(it, force = true) }
     }
 

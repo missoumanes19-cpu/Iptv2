@@ -85,7 +85,24 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
         }
         LaunchedEffect(engine, ch.url, attempt) {
             delay(550)
-            val url = ch.url.trim()
+            var url = ch.url.trim()
+            if (com.anes.tv.features.StalkerLinks.isPending(url)) {
+                val profile = prefs.profiles().firstOrNull { it.key == prefs.activeKey && it.type == com.anes.tv.data.ProfileType.STALKER }
+                val real = if (profile == null) null else try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.anes.tv.features.StalkerLinks.resolve(profile, url)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                if (real == null) {
+                    failed = true
+                    return@LaunchedEffect
+                }
+                url = real
+            }
             if (!url.startsWith("https://", true) && !url.startsWith("http://", true)) {
                 failed = true
                 return@LaunchedEffect

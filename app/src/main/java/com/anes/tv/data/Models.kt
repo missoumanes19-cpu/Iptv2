@@ -4,6 +4,10 @@ import org.json.JSONObject
 
 enum class Kind { LIVE, VOD, SERIES }
 
+enum class ChannelCategory { SPORTS, MOVIES, MUSIC, KIDS, QURAN, NEWS, DOCUMENTARY, OTHER }
+
+enum class ChannelLanguage { AR, FR, EN, OTHER }
+
 data class Channel(
     val id: String,
     val name: String,
@@ -12,6 +16,10 @@ data class Channel(
     val url: String,
     val epgId: String? = null,
     val kind: Kind = Kind.LIVE,
+    /** Filled by SmartClassifier from name/group/tvg-id. Derived, so it is not written to the JSON cache. */
+    val category: ChannelCategory = ChannelCategory.OTHER,
+    val language: ChannelLanguage = ChannelLanguage.OTHER,
+    val isFavorite: Boolean = false,
 ) {
     /** Stable key for favorites. Series have no stream URL, so they use their id. */
     val favKey: String get() = if (url.isNotEmpty()) url else "series:$id"

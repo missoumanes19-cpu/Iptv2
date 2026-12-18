@@ -24,6 +24,8 @@ fun startPlayback(ctx: Context, items: List<Channel>, index: Int) {
 
 /** Opens the stream in MX Player (or a chooser). Returns false so the caller can fall back to the built-in player. */
 private fun openExternal(ctx: Context, ch: Channel, engine: String): Boolean {
+    // Stalker links are requested at play time by the built-in player.
+    if (com.anes.tv.features.StalkerLinks.isPending(ch.url)) return false
     fun view(pkg: String?) = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(android.net.Uri.parse(ch.url), "video/*")
         putExtra("title", ch.name)

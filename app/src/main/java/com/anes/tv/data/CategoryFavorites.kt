@@ -1,0 +1,138 @@
+package com.anes.tv.data
+
+import kotlinx.coroutines.CancellationException
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/**
+ * Auto-scan favorites, one list per category. They live apart from the manual favorites
+ * (Store.favorites), which are never modified here. Uniqueness is by favKey (the stream URL).
+ */
+class CategoryFavorites(private val store: Store) {
+    private fun key(c: ChannelCategory) = "autofav_${c.name}"
+
+    fun load(c: ChannelCategory): List<Channel> {
+        val text = store.getJson(key(c)) ?: return emptyList()
+        return try {
+            val arr = JSONArray(text)
+            (0 until arr.length()).mapNotNull { i ->
+                try {
+                    arr.optJSONObject(i)?.let { Channel.fromJson(it) }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Adds the channels whose URL is not in this category yet. Returns how many were added. */
+    fun merge(c: ChannelCategory, incoming: List<Channel>): Int {
+        val current = load(c).toMutableList()
+        val seen = current.mapTo(HashSet()) { it.favKey }
+        var added = 0
+        for (ch in incoming) {
+            if (ch.favKey.isEmpty() || !seen.add(ch.favKey)) continue
+            current.add(ch.copy(category = c, isFavorite = true))
+            added++
+        }
+        if (added > 0) save(c, current)
+        return added
+    }
+
+    fun remove(c: ChannelCategory, favKey: String) {
+        save(c, load(c).filter { it.favKey != favKey })
+    }
+
+    private fun save(c: ChannelCategory, list: List<Channel>) {
+        store.putJson(key(c), JSONArray(list.map { it.toJson() }).toString())
+    }
+}
+
+object CategoryScanner {
+
+    class OnlineResult(val items: List<Channel>, val failedSources: Int)
+
+    /** Local scan: every channel already loaded in the app, classified and filtered to one category. */
+    fun localScan(all: List<Channel>, c: ChannelCategory, appLang: String): List<Channel> {
+        val found = all.asSequence()
+            .map(SmartClassifier::classify)
+            .filter { it.category == c }
+            .distinctBy { it.favKey }
+            .toList()
+        return LanguageSorter.sort(found, appLang)
+    }
+
+    /**
+     * Online scan: downloads every source (M3U or JSON), classifies the channels with the same engine
+     * and returns the matches for preview. A failing source is counted, never fatal.
+     */
+    suspend fun onlineScan(
+        client: OkHttpClient,
+        sources: List<String>,
+        c: ChannelCategory,
+        appLang: String,
+    ): OnlineResult {
+        val collected = ArrayList<Channel>()
+        var failed = 0
+        for (src in sources) {
+            val url = src.trim().toHttpUrlOrNull()
+            if (url == null) {
+                failed++
+                continue
+            }
+            try {
+                collected.addAll(parsePlaylist(client.fetchText(url)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        val matches = collected.asSequence()
+            .map(SmartClassifier::classify)
+            .filter { it.category == c }
+            .distinctBy { it.favKey }
+            .toList()
+        return OnlineResult(LanguageSorter.sort(matches, appLang), failed)
+    }
+
+    /** Accepts an M3U playlist, or a JSON array (or {"channels": [...]}) of {name, url, group, logo}. */
+    fun parsePlaylist(body: String): List<Channel> {
+        val text = body.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+        if (text.startsWith("#EXTM3U", ignoreCase = true) || text.contains("#EXTINF", ignoreCase = true)) {
+            return M3uParser.parse(text)
+        }
+        return try {
+            val arr = when (val root = JSONTokener(text).nextValue()) {
+                is JSONArray -> root
+                is JSONObject -> root.optJSONArray("channels") ?: JSONArray()
+                else -> JSONArray()
+            }
+            (0 until arr.length()).mapNotNull { i ->
+                try {
+                    val o: JSONObject = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val url = o.optString("url")
+                    if (url.isEmpty()) return@mapNotNull null
+                    Channel(
+                        id = sha1(url),
+                        name = o.optString("name").ifEmpty { url.substringAfterLast('/') },
+                        group = o.optString("group").ifEmpty { "Other" },
+                        logo = o.optString("logo"),
+                        url = url,
+                        epgId = o.optString("epgId").ifEmpty { null },
+                        kind = M3uParser.kindOf(url),
+                    )
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+}
