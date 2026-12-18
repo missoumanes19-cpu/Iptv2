@@ -85,6 +85,17 @@ object SmartClassifier {
         return ch.copy(category = category, language = languageOf(raw, hay, tokens))
     }
 
+    private val algeriaKeywords = listOf(
+        "algeria", "algerie", "dz", "الجزائر", "ennahar", "echorouk", "canal algerie", "tv algerie"
+    ).map(::norm)
+
+    /** Algerian channel: a keyword from the Algeria list appears in name, group or tvg-id. */
+    fun isAlgerian(ch: Channel): Boolean {
+        val hay = norm("${ch.name} | ${ch.group} | ${ch.epgId.orEmpty()}")
+        val tokens = tokenize(hay)
+        return algeriaKeywords.any { hit(hay, tokens, it) }
+    }
+
     /** Arabic script wins first, then the French keywords, then the English ones. */
     fun languageOf(raw: String, hay: String, tokens: Set<String>): ChannelLanguage {
         if (raw.any { it in '\u0600'..'\u06FF' }) return ChannelLanguage.AR
@@ -104,7 +115,17 @@ object LanguageSorter {
     }
 
     fun sort(list: List<Channel>, appLang: String): List<Channel> {
+        if (appLang == "ar") return list.sortedBy { arabicRank(it) }
         val rank = order(appLang).withIndex().associate { (i, lang) -> lang to i }
         return list.sortedBy { rank[it.language] ?: Int.MAX_VALUE }
+    }
+
+    /** Arabic app: Algeria, then Arabic sports, then other Arabic, then French, then the rest. */
+    private fun arabicRank(c: Channel): Int = when {
+        SmartClassifier.isAlgerian(c) -> 0
+        c.language == ChannelLanguage.AR && c.category == ChannelCategory.SPORTS -> 1
+        c.language == ChannelLanguage.AR -> 2
+        c.language == ChannelLanguage.FR -> 3
+        else -> 4
     }
 }

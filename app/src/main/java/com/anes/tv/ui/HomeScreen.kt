@@ -100,6 +100,7 @@ private const val CAT_ALL = "__all"
 private const val CAT_FAV = "__fav"
 private const val CAT_RECENT = "__recent"
 private const val CAT_EDIT = "__edit"
+private const val CAT_SCAN = "__scan"
 
 private val PanelBg = Color(0x33FFFFFF)
 private val PanelOn = Color(0x66FFFFFF)
@@ -527,18 +528,22 @@ private fun Panes(
         CategoryOrganizer.orderedNames(CategoryOrganizer.serverOrder(edited), prefs, lang)
     }
     val lblEdit = "✎ " + pick(lang, "تعديل الباقات", "Edit packages", "Modifier les paquets")
-    val cats = remember(names, counts, prefs, favs.size, hist.size, edited.size, lblRecent, lblAll, lblFav, lblEdit) {
+    val lblScan = pick(lang, "⟳ سكان وإضافة تلقائية", "Scan & auto-add", "Scan & ajouter")
+    val cats = remember(names, counts, prefs, favs.size, hist.size, edited.size, lblRecent, lblAll, lblFav, lblEdit, lblScan, category) {
         buildList<Triple<String, String, Int>> {
             add(Triple(CAT_RECENT, lblRecent, hist.size))
             add(Triple(CAT_ALL, lblAll, edited.size))
             add(Triple(CAT_FAV, lblFav, favs.size))
+            if (category == CAT_FAV) add(Triple(CAT_SCAN, lblScan, -1)) // scan card shown only inside favorites
             add(Triple(CAT_EDIT, lblEdit, -1)) // count -1: shown without a number
             names.forEach { g -> add(Triple(g, CategoryOrganizer.label(g, prefs), counts[g] ?: 0)) }
         }
     }
     var editor by remember { mutableStateOf(false) }
     var itemEdit by remember { mutableStateOf<Channel?>(null) }
-    val pickCategory: (String) -> Unit = { id -> if (id == CAT_EDIT) editor = true else onCategory(id) }
+    val pickCategory: (String) -> Unit = { id ->
+        if (id == CAT_SCAN) vm.autoScanFavorites() else if (id == CAT_EDIT) editor = true else onCategory(id)
+    }
     // A package that was hidden or emptied while selected: go back to "All".
     LaunchedEffect(names, category) {
         if (category !in setOf(CAT_ALL, CAT_FAV, CAT_RECENT) && category !in names) onCategory(CAT_ALL)

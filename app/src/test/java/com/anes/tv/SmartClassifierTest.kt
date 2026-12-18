@@ -47,6 +47,15 @@ class SmartClassifierTest {
         assertEquals(listOf(fr, ar, en).map { it.name }, LanguageSorter.sort(listOf(en, ar, fr), "fr").map { it.name })
     }
 
+    @Test fun arabicAppOrdersAlgeriaThenArabicSportsThenArabicThenFrench() {
+        val fr = SmartClassifier.classify(ch("TF1 France"))
+        val arGeneral = SmartClassifier.classify(ch("Spacetoon Arabic"))
+        val arSport = SmartClassifier.classify(ch("beIN Sports Arabic", "Sports"))
+        val dz = SmartClassifier.classify(ch("Canal Algerie"))
+        val names = LanguageSorter.sort(listOf(fr, arGeneral, arSport, dz), "ar").map { it.name }
+        assertEquals(listOf("Canal Algerie", "beIN Sports Arabic", "Spacetoon Arabic", "TF1 France"), names)
+    }
+
     @Test fun brokenMatchIsSkipped() {
         val json = """{"name":"Liga","matches":[{"date":"2026-12-20","time":"21:00","team1":"A","team2":"B"},{"team1":"Broken"}]}"""
         val list = MatchParser.parse(json)

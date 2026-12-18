@@ -196,6 +196,20 @@ class Store(context: Context) {
         return added
     }
 
+    /** Adds many channels with one write. Skips URLs already in favorites. @return how many were added. */
+    fun addFavorites(channels: List<Channel>): Int {
+        val list = favorites().toMutableList()
+        val seen = list.mapTo(HashSet()) { it.favKey }
+        var added = 0
+        for (ch in channels) {
+            if (ch.favKey.isEmpty() || !seen.add(ch.favKey)) continue
+            list.add(ch)
+            added++
+        }
+        if (added > 0) writeObjects("favorites", list.map { it.toJson() })
+        return added
+    }
+
     // ---- recently watched ----
     fun history(): List<Channel> = readObjects("history").map { Channel.fromJson(it) }
 
