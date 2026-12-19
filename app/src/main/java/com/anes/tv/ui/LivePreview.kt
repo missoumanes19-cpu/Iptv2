@@ -53,14 +53,14 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
     val lang = prefs.language
     val champagne = if (prefs.silverLive) silverCanvas else com.anes.tv.ui.champagne
     val source = remember(app) { OkHttpDataSource.Factory(buildHttpClient(prefs)).setUserAgent(prefs.userAgent) }
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+    var big by remember { mutableStateOf(false) } // enlarge in place; the player is never stopped
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black).clickable { big = true }) {
         if (lifecycle != Lifecycle.State.RESUMED) return@Box
         var player by remember { mutableStateOf<ExoPlayer?>(null) }
         var muted by remember { mutableStateOf(true) }
         var attempt by remember(ch.url) { mutableIntStateOf(0) }
         var ready by remember(ch.url, attempt) { mutableStateOf(false) }
         var failed by remember(ch.url, attempt) { mutableStateOf(false) }
-        var big by remember { mutableStateOf(false) } // in-place enlarge, playback never stops
         DisposableEffect(source) {
             val engine = ExoPlayer.Builder(app)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(source))
@@ -143,9 +143,6 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
             TvCard({ muted = !muted }, Modifier.size(46.dp)) {
                 AppIcon(if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                     if (muted) pick(lang, "تشغيل الصوت", "Unmute", "Activer le son") else pick(lang, "كتم الصوت", "Mute", "Couper le son"), Modifier.align(Alignment.Center), champagne)
-            }
-            TvCard({ big = true }, Modifier.size(46.dp)) {
-                AppIcon(Icons.Default.Fullscreen, pick(lang, "ملء الشاشة", "Fullscreen", "Plein écran"), Modifier.align(Alignment.Center), champagne)
             }
         }
         if (big) Dialog(

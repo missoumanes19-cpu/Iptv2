@@ -30,17 +30,18 @@ class CategoryFavorites(private val store: Store) {
         }
     }
 
-    /** Adds the channels whose URL is not in this category yet. Returns how many were added. */
-    fun merge(c: ChannelCategory, incoming: List<Channel>): Int {
+    /** Adds the channels whose URL is not in this category yet. Returns the channels that were really added. */
+    fun merge(c: ChannelCategory, incoming: List<Channel>): List<Channel> {
         val current = load(c).toMutableList()
         val seen = current.mapTo(HashSet()) { it.favKey }
-        var added = 0
+        val added = ArrayList<Channel>()
         for (ch in incoming) {
             if (ch.favKey.isEmpty() || !seen.add(ch.favKey)) continue
-            current.add(ch.copy(category = c, isFavorite = true))
-            added++
+            val item = ch.copy(category = c, isFavorite = true)
+            current.add(item)
+            added.add(item)
         }
-        if (added > 0) save(c, current)
+        if (added.isNotEmpty()) save(c, current)
         return added
     }
 
@@ -99,6 +100,33 @@ object CategoryScanner {
             .distinctBy { it.favKey }
             .toList()
         return OnlineResult(LanguageSorter.sort(matches, appLang), failed)
+    }
+
+    /** Downloads every online source once and returns all channels found. Failing sources are skipped. */
+    suspend fun fetchAll(client: OkHttpClient, sources: List<String>): List<Channel> {
+        val out = ArrayList<Channel>()
+        for (src in sources) {
+            val url = src.trim().toHttpUrlOrNull() ?: continue
+            try {
+                out.addAll(parsePlaylist(client.fetchText(url)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // skip this source
+            }
+        }
+        return out
+    }
+
+    /** Classifies every channel once and groups the matches by category (OTHER is dropped). */
+    fun groupByCategory(all: List<Channel>, appLang: String): Map<ChannelCategory, List<Channel>> {
+        val groups = HashMap<ChannelCategory, MutableList<Channel>>()
+        for (ch in all) {
+            val c = SmartClassifier.classify(ch)
+            if (c.category == ChannelCategory.OTHER) continue
+            groups.getOrPut(c.category) { ArrayList() }.add(c)
+        }
+        return groups.mapValues { (_, list) -> LanguageSorter.sort(list.distinctBy { it.favKey }, appLang) }
     }
 
     /** Accepts an M3U playlist, or a JSON array (or {"channels": [...]}) of {name, url, group, logo}. */

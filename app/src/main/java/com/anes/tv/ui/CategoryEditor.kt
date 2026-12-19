@@ -102,86 +102,91 @@ internal fun CategoryEditorDialog(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
         ) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        pick(lang, "تعديل الباقات", "Edit packages", "Modifier les paquets"),
-                        Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    )
-                    IconButton(onClick = { big = !big }) {
-                        Icon(
-                            if (big) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                            contentDescription = pick(lang, "تكبير / تصغير", "Resize", "Agrandir / réduire"),
+            // One LazyColumn holds the whole dialog, so the package list always gets real height.
+            LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            pick(lang, "تعديل الباقات", "Edit packages", "Modifier les paquets"),
+                            Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        )
+                        IconButton(onClick = { big = !big }) {
+                            Icon(
+                                if (big) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                contentDescription = pick(lang, "تكبير / تصغير", "Resize", "Agrandir / réduire"),
+                            )
+                        }
+                    }
+                }
+                item {
+                    TextButton(onClick = { edit { it.copy(languageFirst = !it.languageFirst) } }) {
+                        Text(
+                            (if (prefs.languageFirst) "✓ " else "○ ") + pick(
+                                lang,
+                                "باقات لغة التطبيق أولاً",
+                                "Packages in the app language first",
+                                "Paquets de la langue de l'application en premier",
+                            ),
+                            fontSize = 14.sp,
                         )
                     }
                 }
-                TextButton(onClick = { edit { it.copy(languageFirst = !it.languageFirst) } }) {
-                    Text(
-                        (if (prefs.languageFirst) "✓ " else "○ ") + pick(
-                            lang,
-                            "باقات لغة التطبيق أولاً",
-                            "Packages in the app language first",
-                            "Paquets de la langue de l'application en premier",
-                        ),
-                        fontSize = 14.sp,
-                    )
+                items(visibleNames.size) { i ->
+                    val name = visibleNames[i]
+                    val pinned = name in prefs.order
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        // Type a number and press Done to move this package to that position.
+                        PositionField(i + 1, visibleNames.size) { target ->
+                            edit { CategoryOrganizer.moveTo(it, visibleNames, name, target - 1) }
+                        }
+                        Text(
+                            (if (pinned) "📌 " else "") + CategoryOrganizer.label(name, prefs) + "  (${counts[name] ?: 0})",
+                            Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        RowButton(Icons.Default.VerticalAlignTop, pick(lang, "تثبيت في الأعلى", "Pin to top", "Épingler en haut")) {
+                            edit { CategoryOrganizer.pinTop(it, name) }
+                        }
+                        RowButton(Icons.Default.ArrowUpward, pick(lang, "أعلى", "Move up", "Monter")) {
+                            edit { CategoryOrganizer.move(it, visibleNames, name, -1) }
+                        }
+                        RowButton(Icons.Default.ArrowDownward, pick(lang, "أسفل", "Move down", "Descendre")) {
+                            edit { CategoryOrganizer.move(it, visibleNames, name, 1) }
+                        }
+                        RowButton(Icons.Default.Edit, pick(lang, "إعادة تسمية", "Rename", "Renommer")) { renaming = name }
+                        RowButton(Icons.Default.VisibilityOff, pick(lang, "إخفاء", "Hide", "Masquer")) {
+                            edit { CategoryOrganizer.setHidden(it, name, true) }
+                        }
+                    }
                 }
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(visibleNames.size) { i ->
-                        val name = visibleNames[i]
-                        val pinned = name in prefs.order
+                if (hiddenNames.isNotEmpty()) {
+                    item {
+                        Text(
+                            pick(lang, "الباقات المخفية", "Hidden packages", "Paquets masqués"),
+                            Modifier.padding(top = 10.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    items(hiddenNames.size) { i ->
+                        val name = hiddenNames[i]
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            // Type a number and press Done to move this package to that position.
-                            PositionField(i + 1, visibleNames.size) { target ->
-                                edit { CategoryOrganizer.moveTo(it, visibleNames, name, target - 1) }
-                            }
-                            Text(
-                                (if (pinned) "📌 " else "") + CategoryOrganizer.label(name, prefs) + "  (${counts[name] ?: 0})",
-                                Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            RowButton(Icons.Default.VerticalAlignTop, pick(lang, "تثبيت في الأعلى", "Pin to top", "Épingler en haut")) {
-                                edit { CategoryOrganizer.pinTop(it, name) }
-                            }
-                            RowButton(Icons.Default.ArrowUpward, pick(lang, "أعلى", "Move up", "Monter")) {
-                                edit { CategoryOrganizer.move(it, visibleNames, name, -1) }
-                            }
-                            RowButton(Icons.Default.ArrowDownward, pick(lang, "أسفل", "Move down", "Descendre")) {
-                                edit { CategoryOrganizer.move(it, visibleNames, name, 1) }
-                            }
-                            RowButton(Icons.Default.Edit, pick(lang, "إعادة تسمية", "Rename", "Renommer")) { renaming = name }
-                            RowButton(Icons.Default.VisibilityOff, pick(lang, "إخفاء", "Hide", "Masquer")) {
-                                edit { CategoryOrganizer.setHidden(it, name, true) }
-                            }
-                        }
-                    }
-                    if (hiddenNames.isNotEmpty()) {
-                        item {
-                            Text(
-                                pick(lang, "الباقات المخفية", "Hidden packages", "Paquets masqués"),
-                                Modifier.padding(top = 10.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        items(hiddenNames.size) { i ->
-                            val name = hiddenNames[i]
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(CategoryOrganizer.label(name, prefs), Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                RowButton(Icons.Default.Visibility, pick(lang, "إظهار", "Show", "Afficher")) {
-                                    edit { CategoryOrganizer.setHidden(it, name, false) }
-                                }
+                            Text(CategoryOrganizer.label(name, prefs), Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            RowButton(Icons.Default.Visibility, pick(lang, "إظهار", "Show", "Afficher")) {
+                                edit { CategoryOrganizer.setHidden(it, name, false) }
                             }
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (prefs.order.isNotEmpty()) TextButton(onClick = { edit { CategoryOrganizer.resetOrder(it) } }) {
-                        Text(pick(lang, "ترتيب تلقائي", "Automatic order", "Ordre automatique"), fontSize = 13.sp)
+                item {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (prefs.order.isNotEmpty()) TextButton(onClick = { edit { CategoryOrganizer.resetOrder(it) } }) {
+                            Text(pick(lang, "ترتيب تلقائي", "Automatic order", "Ordre automatique"), fontSize = 13.sp)
+                        }
+                        if (!prefs.isDefault) TextButton(onClick = { edit { CategoryPrefs(languageFirst = it.languageFirst) } }) {
+                            Text(pick(lang, "إعادة الضبط", "Reset all", "Tout réinitialiser"), fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = onDismiss) { Text(pick(lang, "تم", "Done", "Terminé")) }
                     }
-                    if (!prefs.isDefault) TextButton(onClick = { edit { CategoryPrefs(languageFirst = it.languageFirst) } }) {
-                        Text(pick(lang, "إعادة الضبط", "Reset all", "Tout réinitialiser"), fontSize = 13.sp)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text(pick(lang, "تم", "Done", "Terminé")) }
                 }
             }
         }
