@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
@@ -28,9 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
@@ -60,6 +57,7 @@ import com.anes.tv.data.Channel
 import com.anes.tv.data.ChannelCategory
 import com.anes.tv.data.ChannelLanguage
 import com.anes.tv.data.LanguageSorter
+import com.anes.tv.data.SmartClassifier
 import com.anes.tv.data.Store
 import com.anes.tv.data.buildHttpClient
 import com.anes.tv.i18n.layoutDirectionFor
@@ -71,42 +69,33 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val SOURCES_KEY = "category_scan_sources"
 
+/** The five lists, in the order the user asked for: sport, movies, news, music, kids. */
 private val CATEGORY_ORDER = listOf(
     ChannelCategory.SPORTS,
     ChannelCategory.MOVIES,
+    ChannelCategory.NEWS,
     ChannelCategory.MUSIC,
     ChannelCategory.KIDS,
-    ChannelCategory.QURAN,
-    ChannelCategory.NEWS,
-    ChannelCategory.DOCUMENTARY,
 )
 
 private sealed interface ScanState {
     data object Idle : ScanState
-    data object Scanning : ScanState
+    data object Searching : ScanState
     data class Done(val count: Int) : ScanState
 }
 
-private sealed interface OnlineState {
-    data object Idle : OnlineState
-    data object Loading : OnlineState
-    data class Ready(val items: List<Channel>, val failed: Int) : OnlineState
-}
-
 private fun ChannelCategory.label(lang: String): String = when (this) {
-    ChannelCategory.SPORTS -> tr(lang, "الرياضة", "Sport", "Sports")
-    ChannelCategory.MOVIES -> tr(lang, "الأفلام والمسلسلات", "Films & séries", "Movies & Series")
-    ChannelCategory.MUSIC -> tr(lang, "الموسيقى", "Musique", "Music")
-    ChannelCategory.KIDS -> tr(lang, "الأطفال", "Enfants", "Kids")
-    ChannelCategory.QURAN -> tr(lang, "القرآن والدين", "Coran & religion", "Quran & Islamic")
-    ChannelCategory.NEWS -> tr(lang, "الأخبار", "Actualités", "News")
-    ChannelCategory.DOCUMENTARY -> tr(lang, "الوثائقيات", "Documentaires", "Documentary")
-    ChannelCategory.OTHER -> tr(lang, "أخرى", "Autres", "Other")
+    ChannelCategory.SPORTS -> tr(lang, "رياضة", "Sport", "Sports")
+    ChannelCategory.MOVIES -> tr(lang, "أفلام", "Films", "Movies")
+    ChannelCategory.NEWS -> tr(lang, "أخبار", "Actualités", "News")
+    ChannelCategory.MUSIC -> tr(lang, "موسيقى", "Musique", "Music")
+    ChannelCategory.KIDS -> tr(lang, "أطفال", "Enfants", "Kids")
+    else -> tr(lang, "أخرى", "Autres", "Other")
 }
 
-private fun scanLabel(s: ScanState, lang: String): String = when (s) {
-    ScanState.Idle -> tr(lang, "فحص القسم", "Analyser", "Scan")
-    ScanState.Scanning -> tr(lang, "جارٍ الفحص…", "Analyse…", "Scanning…")
+private fun autoLabel(s: ScanState, lang: String): String = when (s) {
+    ScanState.Idle -> tr(lang, "بحث تلقائي", "Recherche auto", "Auto search")
+    ScanState.Searching -> tr(lang, "جارٍ البحث…", "Recherche…", "Searching…")
     is ScanState.Done -> tr(lang, "أُضيف ${s.count}", "Ajoutés : ${s.count}", "Added: ${s.count}")
 }
 
@@ -117,6 +106,10 @@ private fun Store.saveScanSources(list: List<String>) {
     putJson(SOURCES_KEY, list.distinct().joinToString("\n").ifEmpty { null })
 }
 
+/**
+ * Favorites lists (sport, movies, news, music, kids). They are stored apart from the normal
+ * favorites of the home screen. Auto search fills them; manual search adds chosen channels.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
@@ -125,40 +118,45 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
     val favs = remember { CategoryFavorites(store) }
     val lang = remember { store.language }
     val client = remember { buildHttpClient(store) }
+    // Known channel names (assets/channel_names.json) are loaded once and used by every scan.
+    remember(ctx) { SmartClassifier.loadDictionary(ctx) }
     val scope = rememberCoroutineScope()
 
     var tab by remember { mutableStateOf(0) }
     var version by remember { mutableIntStateOf(0) }
     val scanStates = remember { mutableStateMapOf<ChannelCategory, ScanState>() }
-    var online by remember { mutableStateOf<OnlineState>(OnlineState.Idle) }
     var sources by remember { mutableStateOf(store.scanSources()) }
     var newSource by remember { mutableStateOf("") }
+    var manualQuery by remember { mutableStateOf("") }
 
     val category = CATEGORY_ORDER[tab]
 
-    LaunchedEffect(tab) { online = OnlineState.Idle }
+    LaunchedEffect(tab) { manualQuery = "" }
 
-    // Re-read when the tab changes or a merge bumps `version`.
     val saved = remember(version, tab) { LanguageSorter.sort(favs.load(category), lang) }
+    val savedKeys = remember(version, tab) { saved.mapTo(HashSet()) { it.favKey } }
+    val manualResults = remember(manualQuery, channels) {
+        val q = manualQuery.trim().lowercase()
+        if (q.isEmpty()) emptyList()
+        else channels.asSequence()
+            .filter { it.name.lowercase().contains(q) }
+            .distinctBy { it.favKey }
+            .take(60)
+            .toList()
+            .let { LanguageSorter.sort(it, lang) }
+    }
 
-    fun runScan(c: ChannelCategory) {
+    // Auto search: classify the loaded channels and the online sources, then add every match.
+    fun runAuto(c: ChannelCategory) {
         scope.launch {
-            scanStates[c] = ScanState.Scanning
-            val added = withContext(Dispatchers.Default) {
-                favs.merge(c, CategoryScanner.localScan(channels, c, lang))
+            scanStates[c] = ScanState.Searching
+            val added = withContext(Dispatchers.IO) {
+                val local = CategoryScanner.localScan(channels, c, lang)
+                val remote = CategoryScanner.onlineScan(client, sources, c, lang).items
+                favs.merge(c, local + remote)
             }
             scanStates[c] = ScanState.Done(added)
             version++
-        }
-    }
-
-    fun runOnline(c: ChannelCategory) {
-        scope.launch {
-            online = OnlineState.Loading
-            val res = withContext(Dispatchers.IO) {
-                CategoryScanner.onlineScan(client, sources, c, lang)
-            }
-            online = OnlineState.Ready(res.items, res.failedSources)
         }
     }
 
@@ -169,7 +167,7 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
                 Text(
-                    tr(lang, "الأقسام التلقائية", "Sections automatiques", "Auto-scan sections"),
+                    tr(lang, "المفضلة", "Favoris", "Favorites"),
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
@@ -182,25 +180,18 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
 
             Spacer(Modifier.height(12.dp))
 
-            val scan = scanStates[category] ?: ScanState.Idle
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { runScan(category) }, enabled = scan != ScanState.Scanning) {
-                    if (scan == ScanState.Scanning) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(scanLabel(scan, lang))
-                }
-                OutlinedButton(onClick = { runOnline(category) }) {
+            val state = scanStates[category] ?: ScanState.Idle
+            Button(onClick = { runAuto(category) }, enabled = state != ScanState.Searching) {
+                if (state == ScanState.Searching) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
                     Icon(Icons.Default.Search, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr(lang, "بحث من الإنترنت", "Recherche en ligne", "Online scan"))
                 }
+                Spacer(Modifier.width(6.dp))
+                Text(autoLabel(state, lang))
             }
 
-            // Online sources: M3U or JSON links, kept on the device.
+            // Online sources for auto search (M3U or JSON links), kept on the device.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = newSource,
@@ -229,73 +220,83 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
                 }
             }
 
-            when (val o = online) {
-                OnlineState.Idle -> Unit
-                OnlineState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                is OnlineState.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.height(8.dp))
+
+            // Manual add: search the loaded channels and tap + to add the ones you choose.
+            OutlinedTextField(
+                value = manualQuery,
+                onValueChange = { manualQuery = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
                     Text(
-                        tr(lang, "${o.items.size} قناة مطابقة", "${o.items.size} chaînes trouvées", "${o.items.size} matching channels") +
-                            if (o.failed > 0) tr(lang, " • ${o.failed} مصدر فشل", " • ${o.failed} source(s) en échec", " • ${o.failed} source(s) failed") else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
+                        tr(
+                            lang,
+                            "ابحث عن قناة لإضافتها يدوياً",
+                            "Chercher une chaîne à ajouter",
+                            "Search a channel to add",
+                        )
                     )
-                    if (o.items.isNotEmpty()) {
-                        TextButton(onClick = {
-                            favs.merge(category, o.items)
-                            version++
-                        }) {
-                            Text(tr(lang, "إضافة الكل", "Tout ajouter", "Add all"))
-                        }
-                    }
-                }
-            }
+                },
+            )
 
             Spacer(Modifier.height(8.dp))
 
-            // Preview list (after an online scan) or the saved auto-favorites of this category.
-            val preview = (online as? OnlineState.Ready)?.items
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                if (preview != null) {
-                    items(preview, key = { it.favKey }) { ch ->
-                        val already = saved.any { it.favKey == ch.favKey }
-                        ChannelRow(ch, lang) {
-                            IconButton(
-                                onClick = {
-                                    favs.merge(category, listOf(ch))
-                                    version++
-                                },
-                                enabled = !already,
-                            ) {
-                                Icon(
-                                    if (already) Icons.Default.Star else Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = if (already) Color(0xFFFFC107) else MaterialTheme.colorScheme.primary,
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                if (manualQuery.isBlank()) {
+                    item {
+                        Text(
+                            tr(lang, "القنوات المضافة (${saved.size})", "Chaînes ajoutées (${saved.size})", "Added channels (${saved.size})"),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    if (saved.isEmpty()) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    tr(
+                                        lang,
+                                        "لا توجد قنوات بعد. اضغط «بحث تلقائي» أو ابحث يدوياً.",
+                                        "Aucune chaîne. Appuyez sur « Recherche auto » ou cherchez.",
+                                        "No channels yet. Tap “Auto search” or search manually.",
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
                         }
                     }
-                } else if (saved.isEmpty()) {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                tr(
-                                    lang,
-                                    "لا توجد قنوات في هذا القسم بعد. اضغط «فحص القسم».",
-                                    "Aucune chaîne pour l'instant. Appuyez sur « Analyser ».",
-                                    "No channels yet. Press “Scan”.",
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                } else {
                     items(saved, key = { it.favKey }) { ch ->
-                        ChannelRow(ch, lang) {
+                        ChannelRow(ch) {
                             IconButton(onClick = {
                                 favs.remove(category, ch.favKey)
                                 version++
                             }) {
                                 Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFC107))
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        Text(tr(lang, "نتائج البحث", "Résultats", "Results"), style = MaterialTheme.typography.titleSmall)
+                    }
+                    items(manualResults, key = { it.favKey }) { ch ->
+                        val on = ch.favKey in savedKeys
+                        ChannelRow(ch) {
+                            IconButton(
+                                onClick = {
+                                    favs.merge(category, listOf(ch))
+                                    version++
+                                },
+                                enabled = !on,
+                            ) {
+                                Icon(
+                                    if (on) Icons.Default.Star else Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = if (on) Color(0xFFFFC107) else MaterialTheme.colorScheme.primary,
+                                )
                             }
                         }
                     }
@@ -306,7 +307,7 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ChannelRow(ch: Channel, lang: String, trailing: @Composable () -> Unit) {
+private fun ChannelRow(ch: Channel, trailing: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),

@@ -77,6 +77,7 @@ fun AnesApp(vm: MainViewModel) {
                     onDiagnostics = { push(Dest.DIAGNOSTICS) },
                     onFfmpeg = { push(Dest.FFMPEG) },
                     onRadio = { push(Dest.RADIO) },
+                    onFavLists = { push(Dest.CATEGORIES) },
                 )
                 Dest.SERVERS -> ServersScreen(
                     vm,

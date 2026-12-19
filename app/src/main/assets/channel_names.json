@@ -1,0 +1,557 @@
+{
+ "version": 1,
+ "note": "Known channel names. Add your own entries: aliases are matched case-insensitively.",
+ "channels": [
+  {
+   "aliases": [
+    "bein sports 1",
+    "bein sport 1"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein sports 2",
+    "bein sport 2"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein sports 3",
+    "bein sport 3"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein sports 4",
+    "bein sport 4"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein sports 5",
+    "bein sport 5"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein sports 6",
+    "bein sport 6"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein sports 7",
+    "bein sport 7"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein sports 8",
+    "bein sport 8"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein sports 9",
+    "bein sport 9"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein sports max",
+    "bein max"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "ssc 1",
+    "ssc sport 1",
+    "saudi sport 1"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "ssc 2",
+    "ssc sport 2"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "ssc extra",
+    "ssc sport extra"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "alkass",
+    "الكأس"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "al ahly tv",
+    "الأهلي"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "el heddaf",
+    "الهداف"
+   ],
+   "category": "SPORTS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "canal+ sport",
+    "canal plus sport"
+   ],
+   "category": "SPORTS",
+   "language": "FR"
+  },
+  {
+   "aliases": [
+    "canal+ foot",
+    "canal plus foot"
+   ],
+   "category": "SPORTS",
+   "language": "FR"
+  },
+  {
+   "aliases": [
+    "rmc sport 1",
+    "rmc sport"
+   ],
+   "category": "SPORTS",
+   "language": "FR"
+  },
+  {
+   "aliases": [
+    "dazn 1",
+    "dazn"
+   ],
+   "category": "SPORTS",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "sky sports",
+    "sky sport"
+   ],
+   "category": "SPORTS",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "espn"
+   ],
+   "category": "SPORTS",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "eurosport 1",
+    "eurosport"
+   ],
+   "category": "SPORTS",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "movistar laliga",
+    "movistar liga"
+   ],
+   "category": "SPORTS",
+   "language": "OTHER"
+  },
+  {
+   "aliases": [
+    "al jazeera",
+    "aljazeera",
+    "الجزيرة"
+   ],
+   "category": "NEWS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "al jazeera documentary",
+    "aljazeera documentary"
+   ],
+   "category": "DOCUMENTARY",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "al arabiya",
+    "alarabiya",
+    "العربية"
+   ],
+   "category": "NEWS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "sky news arabia"
+   ],
+   "category": "NEWS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "france 24 arabic",
+    "france24 arabic"
+   ],
+   "category": "NEWS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "france 24",
+    "france24"
+   ],
+   "category": "NEWS",
+   "language": "FR"
+  },
+  {
+   "aliases": [
+    "bfm tv",
+    "bfm"
+   ],
+   "category": "NEWS",
+   "language": "FR"
+  },
+  {
+   "aliases": [
+    "cnews"
+   ],
+   "category": "NEWS",
+   "language": "FR"
+  },
+  {
+   "aliases": [
+    "bbc news",
+    "bbc world"
+   ],
+   "category": "NEWS",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "cnn international",
+    "cnn"
+   ],
+   "category": "NEWS",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "euronews"
+   ],
+   "category": "NEWS",
+   "language": "OTHER"
+  },
+  {
+   "aliases": [
+    "ennahar",
+    "ennahar tv",
+    "النهار"
+   ],
+   "category": "NEWS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "echorouk",
+    "الشروق"
+   ],
+   "category": "NEWS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "canal algerie",
+    "canal algérie"
+   ],
+   "category": "OTHER",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "entv",
+    "algerie tv",
+    "algérie tv"
+   ],
+   "category": "OTHER",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "osn movies"
+   ],
+   "category": "MOVIES",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "mbc 2",
+    "mbc2"
+   ],
+   "category": "MOVIES",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "mbc max",
+    "mbcmax"
+   ],
+   "category": "MOVIES",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "mbc action",
+    "mbc action"
+   ],
+   "category": "MOVIES",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "rotana cinema",
+    "روتانا سينما"
+   ],
+   "category": "MOVIES",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "bein movies",
+    "bein sports movies"
+   ],
+   "category": "MOVIES",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "starzplay",
+    "starz"
+   ],
+   "category": "MOVIES",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "hbo"
+   ],
+   "category": "MOVIES",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "netflix"
+   ],
+   "category": "MOVIES",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "spacetoon",
+    "سبيستون"
+   ],
+   "category": "KIDS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "mbc 3",
+    "mbc3"
+   ],
+   "category": "KIDS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "cartoon network"
+   ],
+   "category": "KIDS",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "disney channel",
+    "disney"
+   ],
+   "category": "KIDS",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "nickelodeon",
+    "nick jr"
+   ],
+   "category": "KIDS",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "gulli"
+   ],
+   "category": "KIDS",
+   "language": "FR"
+  },
+  {
+   "aliases": [
+    "toyor al jannah",
+    "toyor"
+   ],
+   "category": "KIDS",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "mazzika"
+   ],
+   "category": "MUSIC",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "rotana music"
+   ],
+   "category": "MUSIC",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "wanasah"
+   ],
+   "category": "MUSIC",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "mtv"
+   ],
+   "category": "MUSIC",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "nrj",
+    "nrj hits"
+   ],
+   "category": "MUSIC",
+   "language": "FR"
+  },
+  {
+   "aliases": [
+    "al majd",
+    "almajd"
+   ],
+   "category": "QURAN",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "iqraa",
+    "iqra"
+   ],
+   "category": "QURAN",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "makkah tv",
+    "makkah"
+   ],
+   "category": "QURAN",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "al madinah",
+    "madinah tv"
+   ],
+   "category": "QURAN",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "sunnah",
+    "al sunnah"
+   ],
+   "category": "QURAN",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "al resalah",
+    "alresalah"
+   ],
+   "category": "QURAN",
+   "language": "AR"
+  },
+  {
+   "aliases": [
+    "national geographic",
+    "nat geo"
+   ],
+   "category": "DOCUMENTARY",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "discovery channel",
+    "discovery"
+   ],
+   "category": "DOCUMENTARY",
+   "language": "EN"
+  },
+  {
+   "aliases": [
+    "arte"
+   ],
+   "category": "DOCUMENTARY",
+   "language": "FR"
+  },
+  {
+   "aliases": [
+    "rmc decouverte",
+    "rmc découverte"
+   ],
+   "category": "DOCUMENTARY",
+   "language": "FR"
+  }
+ ]
+}

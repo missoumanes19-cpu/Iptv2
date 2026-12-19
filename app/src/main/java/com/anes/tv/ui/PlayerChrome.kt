@@ -453,10 +453,10 @@ internal fun fmt(ms: Long): String {
     val h = s / 3600
     val m = (s % 3600) / 60
     val sec = s % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+    return if (h > 0) "%d:%02d:%02d".format(java.util.Locale.US, h, m, sec) else "%02d:%02d".format(java.util.Locale.US, m, sec)
 }
 
-private fun hm(sec: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sec * 1000))
+private fun hm(sec: Long): String = SimpleDateFormat("HH:mm", java.util.Locale.US).format(Date(sec * 1000))
 
 /** Subtitle style presets: text size (sp), text color (RGB), background (ARGB). */
 val SUB_SIZES = listOf(24, 36, 48, 64)

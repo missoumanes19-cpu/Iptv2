@@ -144,5 +144,5 @@ object SmartSubtitles {
     }
 
     private fun md5(s: String): String =
-        java.security.MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+        java.security.MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(java.util.Locale.US, it) }
 }

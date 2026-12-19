@@ -1,5 +1,9 @@
 package com.anes.tv.ui
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.foundation.clickable
 import android.view.LayoutInflater
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -56,6 +60,7 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
         var attempt by remember(ch.url) { mutableIntStateOf(0) }
         var ready by remember(ch.url, attempt) { mutableStateOf(false) }
         var failed by remember(ch.url, attempt) { mutableStateOf(false) }
+        var big by remember { mutableStateOf(false) } // in-place enlarge, playback never stops
         DisposableEffect(source) {
             val engine = ExoPlayer.Builder(app)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(source))
@@ -134,13 +139,38 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
             Text(pick(lang, "مباشر", "LIVE", "DIRECT"), color = champagne, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(ink.copy(.75f)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(ch.name, Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+            Text(ch.name, Modifier.weight(1f).clickable { big = true }, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
             TvCard({ muted = !muted }, Modifier.size(46.dp)) {
                 AppIcon(if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                     if (muted) pick(lang, "تشغيل الصوت", "Unmute", "Activer le son") else pick(lang, "كتم الصوت", "Mute", "Couper le son"), Modifier.align(Alignment.Center), champagne)
             }
-            TvCard({ engine.stop(); expand() }, Modifier.size(46.dp)) {
+            TvCard({ big = true }, Modifier.size(46.dp)) {
                 AppIcon(Icons.Default.Fullscreen, pick(lang, "ملء الشاشة", "Fullscreen", "Plein écran"), Modifier.align(Alignment.Center), champagne)
+            }
+        }
+        if (big) Dialog(
+            onDismissRequest = { big = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                AndroidView(factory = { context ->
+                    LayoutInflater.from(context).inflate(R.layout.live_preview, null) as PlayerView
+                }, modifier = Modifier.fillMaxSize(), update = { it.player = engine })
+                Row(
+                    Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TvCard({ muted = !muted }, Modifier.size(52.dp)) {
+                        AppIcon(
+                            if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                            if (muted) pick(lang, "تشغيل الصوت", "Unmute", "Activer le son") else pick(lang, "كتم الصوت", "Mute", "Couper le son"),
+                            Modifier.align(Alignment.Center), champagne,
+                        )
+                    }
+                    TvCard({ big = false }, Modifier.size(52.dp)) {
+                        AppIcon(Icons.Default.FullscreenExit, pick(lang, "تصغير", "Reduce", "Réduire"), Modifier.align(Alignment.Center), champagne)
+                    }
+                }
             }
         }
     }

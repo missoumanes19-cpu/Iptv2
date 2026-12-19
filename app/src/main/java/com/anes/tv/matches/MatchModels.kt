@@ -35,5 +35,5 @@ fun formatCountdown(ms: Long): String {
     val h = total / 3600L
     val m = (total % 3600L) / 60L
     val s = total % 60L
-    return "%02d:%02d:%02d".format(h, m, s)
+    return "%02d:%02d:%02d".format(java.util.Locale.US, h, m, s)
 }

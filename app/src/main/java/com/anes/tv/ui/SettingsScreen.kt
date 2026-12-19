@@ -422,8 +422,8 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             ScalePreview(textDraft, iconDraft, boxDraft, t("نص تجريبي Aa", "Sample text Aa"))
             TextButton(onClick = {
                 UiScale.reset(store)
-                textDraft = 1f; iconDraft = 1f; boxDraft = 1f
-            }) { Text(t("إعادة الضبط إلى 100%", "Reset to 100%")) }
+                textDraft = UiScale.DEFAULT_TEXT; iconDraft = UiScale.DEFAULT_ICON; boxDraft = UiScale.DEFAULT_BOX
+            }) { Text(t("إعادة الضبط إلى الافتراضي", "Reset to defaults")) }
         }
     }
     val translateCard: @Composable () -> Unit = {

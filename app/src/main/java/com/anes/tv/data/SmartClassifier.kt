@@ -1,5 +1,8 @@
 package com.anes.tv.data
 
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.Normalizer
 import java.util.Locale
 
@@ -75,14 +78,52 @@ object SmartClassifier {
     private fun tokenize(hay: String): Set<String> =
         hay.split(splitter).filter { it.isNotEmpty() }.toSet()
 
+    private class DictEntry(val alias: String, val category: ChannelCategory, val language: ChannelLanguage)
+
+    private var dictionary: List<DictEntry>? = null
+
+    /**
+     * Loads assets/channel_names.json once. A known name overrides the keyword rules
+     * (longest alias first). Without this call the keyword rules alone are used.
+     */
+    @Synchronized
+    fun loadDictionary(context: Context) {
+        if (dictionary != null) return
+        dictionary = try {
+            val root = JSONObject(context.assets.open("channel_names.json").bufferedReader().use { it.readText() })
+            val arr = root.optJSONArray("channels") ?: JSONArray()
+            val out = ArrayList<DictEntry>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val cat = runCatching { ChannelCategory.valueOf(o.optString("category")) }
+                    .getOrDefault(ChannelCategory.OTHER)
+                val lang = runCatching { ChannelLanguage.valueOf(o.optString("language")) }
+                    .getOrDefault(ChannelLanguage.OTHER)
+                val aliases = o.optJSONArray("aliases") ?: continue
+                for (j in 0 until aliases.length()) {
+                    val alias = norm(aliases.optString(j))
+                    if (alias.isNotEmpty()) out.add(DictEntry(alias, cat, lang))
+                }
+            }
+            out.sortedByDescending { it.alias.length }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     fun classify(ch: Channel): Channel {
         val raw = "${ch.name} | ${ch.group} | ${ch.epgId.orEmpty()}"
         val hay = norm(raw)
         val tokens = tokenize(hay)
-        val category = categories
+
+        val known = dictionary?.firstOrNull { hit(hay, tokens, it.alias) }
+        val keywordCategory = categories
             .firstOrNull { (_, kws) -> kws.any { hit(hay, tokens, it) } }
             ?.first ?: ChannelCategory.OTHER
-        return ch.copy(category = category, language = languageOf(raw, hay, tokens))
+
+        val category = known?.category?.takeIf { it != ChannelCategory.OTHER } ?: keywordCategory
+        val language = known?.language?.takeIf { it != ChannelLanguage.OTHER } ?: languageOf(raw, hay, tokens)
+        return ch.copy(category = category, language = language)
     }
 
     private val algeriaKeywords = listOf(

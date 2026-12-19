@@ -100,7 +100,6 @@ private const val CAT_ALL = "__all"
 private const val CAT_FAV = "__fav"
 private const val CAT_RECENT = "__recent"
 private const val CAT_EDIT = "__edit"
-private const val CAT_SCAN = "__scan"
 
 private val PanelBg = Color(0x33FFFFFF)
 private val PanelOn = Color(0x66FFFFFF)
@@ -133,6 +132,7 @@ fun HomeScreen(
     onDiagnostics: () -> Unit = {},
     onFfmpeg: () -> Unit = {},
     onRadio: () -> Unit = {},
+    onFavLists: () -> Unit = {},
 ) {
     val palette = LocalPalette.current
     var section by rememberSaveable { mutableStateOf(HomeSection.MENU) }
@@ -152,7 +152,7 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize().background(if (LocalUiStyle.current == "horizon") SolidColor(night) else Brush.verticalGradient(palette.homeGrad))) {
         if (section == HomeSection.MENU) {
-            HomeMenu(vm, go, onServers, onSettings, onExit, onPlay, onSearch, onDownloads, onDiagnostics, onFfmpeg, onRadio)
+            HomeMenu(vm, go, onServers, onSettings, onExit, onPlay, onSearch, onDownloads, onDiagnostics, onFfmpeg, onRadio, onFavLists)
         } else {
             HomeBrowser(
                 vm = vm, section = section, category = category, query = query, onSettings = onSettings,
@@ -189,6 +189,7 @@ private fun HomeMenu(
     onDiagnostics: () -> Unit,
     onFfmpeg: () -> Unit,
     onRadio: () -> Unit,
+    onFavLists: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val active by vm.active.collectAsStateWithLifecycle()
@@ -201,7 +202,7 @@ private fun HomeMenu(
     val live = Tile(Icons.Outlined.LiveTv, stringResource(R.string.tab_live), big = true, hue = 265) { go(HomeSection.LIVE, CAT_ALL) }
     val movies = Tile(Icons.Outlined.Movie, stringResource(R.string.tab_movies)) { go(HomeSection.MOVIES, CAT_ALL) }
     val series = Tile(Icons.Outlined.VideoLibrary, stringResource(R.string.tab_series)) { go(HomeSection.SERIES, CAT_ALL) }
-    val favorites = Tile(Icons.Outlined.StarBorder, stringResource(R.string.tab_favorites)) { go(HomeSection.LIVE, CAT_FAV) }
+    val favorites = Tile(Icons.Outlined.StarBorder, stringResource(R.string.tab_favorites)) { onFavLists() }
     val radioBig = Tile(Icons.Outlined.Radio, stringResource(R.string.tile_radio), hue = 200, onClick = onRadio)
     val server = Tile(Icons.Outlined.Storage, stringResource(R.string.tile_server), hue = 210, onClick = onServers)
     val search = Tile(Icons.Outlined.Search, stringResource(R.string.action_search), flat = true, onClick = onSearch)
@@ -260,7 +261,7 @@ private fun HomeMenu(
                 Spacer(Modifier.width(8.dp))
                 HeaderIcon(Icons.Outlined.Search, stringResource(R.string.action_search), onSearch)
                 Spacer(Modifier.width(8.dp))
-                HeaderIcon(Icons.Outlined.StarBorder, stringResource(R.string.tab_favorites)) { go(HomeSection.LIVE, CAT_FAV) }
+                HeaderIcon(Icons.Outlined.StarBorder, stringResource(R.string.tab_favorites)) { onFavLists() }
                 Spacer(Modifier.width(8.dp))
                 HeaderIcon(Icons.Outlined.FileDownload, stringResource(R.string.tile_downloads), onDownloads)
                 Spacer(Modifier.width(12.dp))
@@ -528,22 +529,18 @@ private fun Panes(
         CategoryOrganizer.orderedNames(CategoryOrganizer.serverOrder(edited), prefs, lang)
     }
     val lblEdit = "✎ " + pick(lang, "تعديل الباقات", "Edit packages", "Modifier les paquets")
-    val lblScan = pick(lang, "⟳ سكان وإضافة تلقائية", "Scan & auto-add", "Scan & ajouter")
-    val cats = remember(names, counts, prefs, favs.size, hist.size, edited.size, lblRecent, lblAll, lblFav, lblEdit, lblScan, category) {
+    val cats = remember(names, counts, prefs, favs.size, hist.size, edited.size, lblRecent, lblAll, lblFav, lblEdit) {
         buildList<Triple<String, String, Int>> {
             add(Triple(CAT_RECENT, lblRecent, hist.size))
             add(Triple(CAT_ALL, lblAll, edited.size))
             add(Triple(CAT_FAV, lblFav, favs.size))
-            if (category == CAT_FAV) add(Triple(CAT_SCAN, lblScan, -1)) // scan card shown only inside favorites
             add(Triple(CAT_EDIT, lblEdit, -1)) // count -1: shown without a number
             names.forEach { g -> add(Triple(g, CategoryOrganizer.label(g, prefs), counts[g] ?: 0)) }
         }
     }
     var editor by remember { mutableStateOf(false) }
     var itemEdit by remember { mutableStateOf<Channel?>(null) }
-    val pickCategory: (String) -> Unit = { id ->
-        if (id == CAT_SCAN) vm.autoScanFavorites() else if (id == CAT_EDIT) editor = true else onCategory(id)
-    }
+    val pickCategory: (String) -> Unit = { id -> if (id == CAT_EDIT) editor = true else onCategory(id) }
     // A package that was hidden or emptied while selected: go back to "All".
     LaunchedEffect(names, category) {
         if (category !in setOf(CAT_ALL, CAT_FAV, CAT_RECENT) && category !in names) onCategory(CAT_ALL)
@@ -760,7 +757,7 @@ private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> 
 
 internal fun channelTime(epochSec: Long): String {
     val c = java.util.Calendar.getInstance().apply { timeInMillis = epochSec * 1000 }
-    return "%02d:%02d".format(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
+    return "%02d:%02d".format(java.util.Locale.US, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
 }
 
 @Composable

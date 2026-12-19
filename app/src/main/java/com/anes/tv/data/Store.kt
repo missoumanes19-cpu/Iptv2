@@ -53,15 +53,15 @@ class Store(context: Context) {
         get() = sp.getBoolean("auto_update", true)
         set(v) { sp.edit().putBoolean("auto_update", v).apply() }
 
-    /** Interface size, 0.8..1.5: text, images/icons and boxes (cards) are scaled independently. */
+    /** Interface size, 0.5..1.5: text, images/icons and boxes (cards) are scaled independently. */
     var uiTextScale: Float
-        get() = sp.getFloat("ui_text_scale", 1f)
+        get() = sp.getFloat("ui_text_scale", 0.7f)
         set(v) { sp.edit().putFloat("ui_text_scale", v).apply() }
     var uiIconScale: Float
-        get() = sp.getFloat("ui_icon_scale", 1f)
+        get() = sp.getFloat("ui_icon_scale", 0.8f)
         set(v) { sp.edit().putFloat("ui_icon_scale", v).apply() }
     var uiBoxScale: Float
-        get() = sp.getFloat("ui_box_scale", 1f)
+        get() = sp.getFloat("ui_box_scale", 0.8f)
         set(v) { sp.edit().putFloat("ui_box_scale", v).apply() }
 
     var translateLang: String
@@ -151,7 +151,7 @@ class Store(context: Context) {
         set(v) { sp.edit().putString("palette", v).apply() }
 
     var silverLive: Boolean
-        get() = sp.getBoolean("silver_live", true)
+        get() = sp.getBoolean("silver_live", false) // off on first run; the user turns it on
         set(v) { sp.edit().putBoolean("silver_live", v).apply() }
 
     var uiStyle: String
@@ -193,20 +193,6 @@ class Store(context: Context) {
         val added = i < 0
         if (added) list.add(0, ch) else list.removeAt(i)
         writeObjects("favorites", list.map { it.toJson() })
-        return added
-    }
-
-    /** Adds many channels with one write. Skips URLs already in favorites. @return how many were added. */
-    fun addFavorites(channels: List<Channel>): Int {
-        val list = favorites().toMutableList()
-        val seen = list.mapTo(HashSet()) { it.favKey }
-        var added = 0
-        for (ch in channels) {
-            if (ch.favKey.isEmpty() || !seen.add(ch.favKey)) continue
-            list.add(ch)
-            added++
-        }
-        if (added > 0) writeObjects("favorites", list.map { it.toJson() })
         return added
     }
 

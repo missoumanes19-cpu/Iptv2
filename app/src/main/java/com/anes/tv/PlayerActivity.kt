@@ -756,7 +756,7 @@ class PlayerActivity : ComponentActivity() {
             appendLine(tr("الصوت", "Audio", "Audio") + ": " + (a?.codecs ?: "—"))
             appendLine(tr("معدل البيانات", "Bitrate", "Débit") + ": " +
                 ((v?.bitrate ?: -1).takeIf { it > 0 }?.let { "${it / 1000} kbps" } ?: "—"))
-            appendLine("FPS: " + (v?.frameRate?.takeIf { it > 0f }?.let { "%.0f".format(it) } ?: "—"))
+            appendLine("FPS: " + (v?.frameRate?.takeIf { it > 0f }?.let { "%.0f".format(java.util.Locale.US, java.util.Locale.US, it) } ?: "—"))
         }
         android.app.AlertDialog.Builder(this)
             .setTitle(tr("معلومات البث", "Stream info", "Infos du flux"))
@@ -1261,7 +1261,7 @@ class PlayerActivity : ComponentActivity() {
             nextTitle = nextItem?.title,
             nextStart = nextItem?.startSec,
             epgFrac = frac,
-            clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(nowMs)),
+            clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(nowMs)),
             playing = playing,
             live = live,
             posMs = positionMs,
@@ -1458,7 +1458,7 @@ class PlayerActivity : ComponentActivity() {
         }
 
     private fun clock(epochSec: Long): String =
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochSec * 1000))
+        SimpleDateFormat("HH:mm", java.util.Locale.US).format(Date(epochSec * 1000))
 }
 
 private fun fmtTime(ms: Long): String {
@@ -1466,5 +1466,5 @@ private fun fmtTime(ms: Long): String {
     val h = total / 3600
     val m = (total % 3600) / 60
     val s = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    return if (h > 0) "%d:%02d:%02d".format(java.util.Locale.US, java.util.Locale.US, h, m, s) else "%d:%02d".format(java.util.Locale.US, java.util.Locale.US, m, s)
 }

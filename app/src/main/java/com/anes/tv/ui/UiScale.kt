@@ -20,14 +20,19 @@ import com.anes.tv.data.Store
  * text, images and icons, boxes (cards and buttons, with everything inside them).
  */
 object UiScale {
-    const val MIN = 0.8f
+    const val MIN = 0.5f
     const val MAX = 1.5f
 
-    var text by mutableFloatStateOf(1f)
+    /** First-run defaults: text 70%, images/icons 80%, boxes 80%. The user can still go up or down. */
+    const val DEFAULT_TEXT = 0.7f
+    const val DEFAULT_ICON = 0.8f
+    const val DEFAULT_BOX = 0.8f
+
+    var text by mutableFloatStateOf(DEFAULT_TEXT)
         private set
-    var icons by mutableFloatStateOf(1f)
+    var icons by mutableFloatStateOf(DEFAULT_ICON)
         private set
-    var boxes by mutableFloatStateOf(1f)
+    var boxes by mutableFloatStateOf(DEFAULT_BOX)
         private set
 
     private fun fit(v: Float) = (Math.round(v.coerceIn(MIN, MAX) * 20f) / 20f)
@@ -43,9 +48,9 @@ object UiScale {
     fun setBoxes(v: Float, store: Store) { boxes = fit(v); store.uiBoxScale = boxes }
 
     fun reset(store: Store) {
-        setText(1f, store)
-        setIcons(1f, store)
-        setBoxes(1f, store)
+        setText(DEFAULT_TEXT, store)
+        setIcons(DEFAULT_ICON, store)
+        setBoxes(DEFAULT_BOX, store)
     }
 }
 

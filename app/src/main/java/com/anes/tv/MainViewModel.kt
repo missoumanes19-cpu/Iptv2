@@ -6,9 +6,6 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.anes.tv.data.CategoryPrefs
-import com.anes.tv.data.ChannelCategory
-import com.anes.tv.data.SmartClassifier
-import com.anes.tv.i18n.tr
 import com.anes.tv.data.CategoryPrefsStore
 import com.anes.tv.data.Channel
 import com.anes.tv.data.EpgItem
@@ -27,7 +24,6 @@ import com.anes.tv.data.fetchText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -381,27 +377,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val added = store.toggleFavorite(ch)
         favorites.value = store.favorites()
         message.value = ctx.getString(if (added) R.string.fav_added else R.string.fav_removed)
-    }
-
-    /** Scans every loaded channel and adds those matching a category (sport, movies, music, ...) to favorites. */
-    fun autoScanFavorites() {
-        viewModelScope.launch(Dispatchers.Default) {
-            val lang = store.language
-            val pool = sections.value.values.flatMap { it.items }
-            val found = pool.asSequence()
-                .map(SmartClassifier::classify)
-                .filter { it.category != ChannelCategory.OTHER }
-                .distinctBy { it.favKey }
-                .toList()
-            val added = store.addFavorites(found)
-            favorites.value = store.favorites()
-            message.value = tr(
-                lang,
-                "تمت إضافة $added قناة إلى المفضلة",
-                "$added chaîne(s) ajoutée(s) aux favoris",
-                "$added channel(s) added to favorites",
-            )
-        }
     }
 
     fun refreshFavorites() {

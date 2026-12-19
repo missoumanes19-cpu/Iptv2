@@ -1,5 +1,24 @@
 package com.anes.tv.ui
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,11 +93,28 @@ internal fun CategoryEditorDialog(
         )
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(pick(lang, "تعديل الباقات", "Edit packages", "Modifier les paquets")) },
-        text = {
-            Column {
+    var big by remember { mutableStateOf(false) }
+    val frac = if (big) 0.6f else 0.4f
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(frac).fillMaxHeight(frac),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+        ) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        pick(lang, "تعديل الباقات", "Edit packages", "Modifier les paquets"),
+                        Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    )
+                    IconButton(onClick = { big = !big }) {
+                        Icon(
+                            if (big) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = pick(lang, "تكبير / تصغير", "Resize", "Agrandir / réduire"),
+                        )
+                    }
+                }
                 TextButton(onClick = { edit { it.copy(languageFirst = !it.languageFirst) } }) {
                     Text(
                         (if (prefs.languageFirst) "✓ " else "○ ") + pick(
@@ -90,11 +126,15 @@ internal fun CategoryEditorDialog(
                         fontSize = 14.sp,
                     )
                 }
-                LazyColumn(Modifier.heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(visibleNames.size) { i ->
                         val name = visibleNames[i]
                         val pinned = name in prefs.order
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            // Type a number and press Done to move this package to that position.
+                            PositionField(i + 1, visibleNames.size) { target ->
+                                edit { CategoryOrganizer.moveTo(it, visibleNames, name, target - 1) }
+                            }
                             Text(
                                 (if (pinned) "📌 " else "") + CategoryOrganizer.label(name, prefs) + "  (${counts[name] ?: 0})",
                                 Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -133,19 +173,37 @@ internal fun CategoryEditorDialog(
                         }
                     }
                 }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(pick(lang, "تم", "Done", "Terminé")) } },
-        dismissButton = {
-            Row {
-                if (prefs.order.isNotEmpty()) TextButton(onClick = { edit { CategoryOrganizer.resetOrder(it) } }) {
-                    Text(pick(lang, "ترتيب تلقائي", "Automatic order", "Ordre automatique"), fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (prefs.order.isNotEmpty()) TextButton(onClick = { edit { CategoryOrganizer.resetOrder(it) } }) {
+                        Text(pick(lang, "ترتيب تلقائي", "Automatic order", "Ordre automatique"), fontSize = 13.sp)
+                    }
+                    if (!prefs.isDefault) TextButton(onClick = { edit { CategoryPrefs(languageFirst = it.languageFirst) } }) {
+                        Text(pick(lang, "إعادة الضبط", "Reset all", "Tout réinitialiser"), fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text(pick(lang, "تم", "Done", "Terminé")) }
                 }
-                if (!prefs.isDefault) TextButton(onClick = { edit { CategoryPrefs(languageFirst = it.languageFirst) } }) {
-                    Text(pick(lang, "إعادة الضبط", "Reset all", "Tout réinitialiser"), fontSize = 13.sp)
-                }
             }
-        },
+        }
+    }
+}
+
+/** Small number box showing the package's position. Typing a number and pressing Done moves it there. */
+@Composable
+private fun PositionField(current: Int, total: Int, onMove: (Int) -> Unit) {
+    var text by remember(current, total) { mutableStateOf(current.toString()) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { v -> if (v.length <= 4 && v.all { it in '0'..'9' }) text = v },
+        singleLine = true,
+        modifier = Modifier.width(72.dp).padding(end = 6.dp),
+        textStyle = TextStyle(fontSize = 14.sp, textAlign = TextAlign.Center),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+            val n = text.toIntOrNull()?.coerceIn(1, total) ?: current
+            text = n.toString()
+            if (n != current) onMove(n)
+        }),
     )
 }
 

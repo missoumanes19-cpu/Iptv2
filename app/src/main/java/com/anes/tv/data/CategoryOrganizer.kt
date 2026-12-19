@@ -157,6 +157,16 @@ object CategoryOrganizer {
         return p.copy(order = list)
     }
 
+    /** Moves [name] to the 0-based position [target] inside [visible] and freezes that order. */
+    fun moveTo(p: CategoryPrefs, visible: List<String>, name: String, target: Int): CategoryPrefs {
+        val list = visible.toMutableList()
+        val i = list.indexOf(name)
+        if (i < 0) return p
+        list.removeAt(i)
+        list.add(target.coerceIn(0, list.size), name)
+        return p.copy(order = list)
+    }
+
     fun setHidden(p: CategoryPrefs, name: String, hide: Boolean) =
         p.copy(hidden = if (hide) p.hidden + name else p.hidden - name)
 
