@@ -1,8 +1,8 @@
 package com.anes.tv.ui
 
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Dialog
-import androidx.compose.material.icons.filled.FullscreenExit
+import com.anes.tv.LiveTransfer
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.compose.foundation.clickable
 import android.view.LayoutInflater
 import androidx.compose.foundation.background
@@ -53,26 +53,33 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
     val lang = prefs.language
     val champagne = if (prefs.silverLive) silverCanvas else com.anes.tv.ui.champagne
     val source = remember(app) { OkHttpDataSource.Factory(buildHttpClient(prefs)).setUserAgent(prefs.userAgent) }
-    var big by remember { mutableStateOf(false) } // enlarge in place; the player is never stopped
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black).clickable { big = true }) {
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black).clickable(onClick = expand)) {
         if (lifecycle != Lifecycle.State.RESUMED) return@Box
-        var player by remember { mutableStateOf<ExoPlayer?>(null) }
-        var muted by remember { mutableStateOf(true) }
-        var attempt by remember(ch.url) { mutableIntStateOf(0) }
-        var ready by remember(ch.url, attempt) { mutableStateOf(false) }
-        var failed by remember(ch.url, attempt) { mutableStateOf(false) }
-        DisposableEffect(source) {
-            val engine = ExoPlayer.Builder(app)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(source))
-                .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(2500, 8000, 750, 1500).build())
-                .build()
-            engine.volume = 0f
-            engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon().setMaxVideoSize(960, 540).build()
-            player = engine
-            onDispose { engine.release() }
+        val generation = LiveTransfer.returnGeneration.intValue
+        var active by remember(generation) { mutableStateOf<LiveTransfer.Session?>(null) }
+        DisposableEffect(source, generation) {
+            val session = LiveTransfer.reclaim(ch) ?: run {
+                val engine = ExoPlayer.Builder(app, DefaultRenderersFactory(app).setEnableDecoderFallback(true))
+                    .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(app, source)))
+                    .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(2500, 8000, 750, 1500).build())
+                    .build()
+                engine.volume = 0f
+                engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon().setMaxVideoSize(960, 540).build()
+                LiveTransfer.Session(engine)
+            }
+            LiveTransfer.register(session)
+            active = session
+            onDispose { LiveTransfer.dispose(session) }
         }
-        val engine = player ?: return@Box
-        LaunchedEffect(engine, muted) { engine.volume = if (muted) 0f else 1f }
+        val session = active ?: return@Box
+        val engine = session.engine
+        var muted by remember(session) { mutableStateOf(engine.volume == 0f) }
+        var attempt by remember(session, ch.url) { mutableIntStateOf(0) }
+        var ready by remember(session, ch.url, attempt) {
+            mutableStateOf(session.url == ch.url && engine.playbackState == Player.STATE_READY)
+        }
+        var failed by remember(session, ch.url, attempt) { mutableStateOf(false) }
+        LaunchedEffect(engine, muted) { if (!session.transferred) engine.volume = if (muted) 0f else 1f }
         DisposableEffect(engine, ch.url, attempt) {
             val listener = object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
@@ -84,11 +91,15 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
             engine.addListener(listener)
             onDispose {
                 engine.removeListener(listener)
-                engine.stop()
-                engine.clearMediaItems()
+                if (!session.transferred) {
+                    session.url = null
+                    engine.stop()
+                    engine.clearMediaItems()
+                }
             }
         }
-        LaunchedEffect(engine, ch.url, attempt) {
+        LaunchedEffect(session, ch.url, attempt) {
+            if (session.transferred || (attempt == 0 && session.url == ch.url)) return@LaunchedEffect
             delay(550)
             var url = ch.url.trim()
             if (com.anes.tv.features.StalkerLinks.isPending(url)) {
@@ -115,6 +126,8 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
             val item = MediaItem.Builder().setUri(url).apply {
                 if (url.contains(".m3u8", true)) setMimeType(MimeTypes.APPLICATION_M3U8)
             }.build()
+            if (session.transferred) return@LaunchedEffect
+            session.url = ch.url
             engine.setMediaItem(item)
             engine.prepare()
             engine.play()
@@ -122,6 +135,7 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
         LaunchedEffect(ready, failed, ch.url, attempt) {
             if (!ready && !failed) {
                 delay(15000)
+                if (session.transferred) return@LaunchedEffect
                 engine.stop()
                 failed = true
             }
@@ -139,35 +153,13 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
             Text(pick(lang, "مباشر", "LIVE", "DIRECT"), color = champagne, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(ink.copy(.75f)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(ch.name, Modifier.weight(1f).clickable { big = true }, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+            Text(ch.name, Modifier.weight(1f).clickable(onClick = expand), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
             TvCard({ muted = !muted }, Modifier.size(46.dp)) {
                 AppIcon(if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                     if (muted) pick(lang, "تشغيل الصوت", "Unmute", "Activer le son") else pick(lang, "كتم الصوت", "Mute", "Couper le son"), Modifier.align(Alignment.Center), champagne)
             }
-        }
-        if (big) Dialog(
-            onDismissRequest = { big = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
-                AndroidView(factory = { context ->
-                    LayoutInflater.from(context).inflate(R.layout.live_preview, null) as PlayerView
-                }, modifier = Modifier.fillMaxSize(), update = { it.player = engine })
-                Row(
-                    Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TvCard({ muted = !muted }, Modifier.size(52.dp)) {
-                        AppIcon(
-                            if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                            if (muted) pick(lang, "تشغيل الصوت", "Unmute", "Activer le son") else pick(lang, "كتم الصوت", "Mute", "Couper le son"),
-                            Modifier.align(Alignment.Center), champagne,
-                        )
-                    }
-                    TvCard({ big = false }, Modifier.size(52.dp)) {
-                        AppIcon(Icons.Default.FullscreenExit, pick(lang, "تصغير", "Reduce", "Réduire"), Modifier.align(Alignment.Center), champagne)
-                    }
-                }
+            TvCard(expand, Modifier.size(46.dp)) {
+                AppIcon(Icons.Default.Fullscreen, pick(lang, "تكبير", "Fullscreen", "Plein écran"), Modifier.align(Alignment.Center), champagne)
             }
         }
     }

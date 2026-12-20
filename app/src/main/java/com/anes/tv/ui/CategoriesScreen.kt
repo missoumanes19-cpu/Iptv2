@@ -23,8 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import com.anes.tv.data.Kind
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -32,7 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.unit.dp
 import com.anes.tv.data.CategoryFavorites
 import com.anes.tv.data.CategoryScanner
@@ -65,7 +65,6 @@ import com.anes.tv.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val SOURCES_KEY = "category_scan_sources"
 
@@ -102,17 +101,16 @@ private fun autoLabel(s: ScanState, lang: String): String = when (s) {
 private fun Store.scanSources(): List<String> =
     getJson(SOURCES_KEY)?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
 
-private fun Store.saveScanSources(list: List<String>) {
-    putJson(SOURCES_KEY, list.distinct().joinToString("\n").ifEmpty { null })
-}
-
 /**
  * Favorites lists. They are stored apart from the normal favorites of the home screen.
  * Auto search scans every category at once and shows what it added. Manual search adds chosen channels.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
+fun CategoriesScreen(
+    channels: List<Channel>, onBack: () -> Unit,
+    onPlay: (List<Channel>, Int) -> Unit, onOpenSeries: (Channel) -> Unit,
+) {
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
     val favs = remember { CategoryFavorites(store) }
@@ -126,8 +124,7 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var autoState by remember { mutableStateOf<ScanState>(ScanState.Idle) }
     var lastAdded by remember { mutableStateOf<Map<ChannelCategory, List<Channel>>>(emptyMap()) }
-    var sources by remember { mutableStateOf(store.scanSources()) }
-    var newSource by remember { mutableStateOf("") }
+    val sources = remember { store.scanSources() }
     var manualQuery by remember { mutableStateOf("") }
 
     val category = CATEGORY_ORDER[tab]
@@ -148,18 +145,37 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
             .let { LanguageSorter.sort(it, lang) }
     }
 
+    val shown = remember(saved, addedNow, manualQuery, manualResults) {
+        if (manualQuery.isBlank()) (addedNow + saved).distinctBy { it.favKey } else manualResults
+    }
+    val live = remember(shown) { shown.filter { it.kind == Kind.LIVE } }
+    fun play(ch: Channel) {
+        when (ch.kind) {
+            Kind.SERIES -> onOpenSeries(ch)
+            Kind.VOD -> onPlay(listOf(ch), 0)
+            Kind.LIVE -> onPlay(live, live.indexOf(ch))
+        }
+    }
+
     // Auto search: every loaded channel and every online source, for all five categories.
     fun runAuto() {
         scope.launch {
             autoState = ScanState.Searching
-            val result = withContext(Dispatchers.IO) {
+            val (result, matches) = withContext(Dispatchers.IO) {
                 val remote = CategoryScanner.fetchAll(client, sources)
                 val grouped = CategoryScanner.groupByCategory(channels + remote, lang)
                 val added = LinkedHashMap<ChannelCategory, List<Channel>>()
                 for (c in CATEGORY_ORDER) {
                     added[c] = favs.merge(c, grouped[c].orEmpty())
                 }
-                added
+                added to grouped.keys
+            }
+            manualQuery = ""
+            val current = CATEGORY_ORDER[tab]
+            if (result[current].isNullOrEmpty()) {
+                val first = CATEGORY_ORDER.indexOfFirst { !result[it].isNullOrEmpty() }
+                if (first >= 0) tab = first
+                else if (current !in matches) tab = CATEGORY_ORDER.indexOfFirst { it in matches }.takeIf { it >= 0 } ?: tab
             }
             lastAdded = result
             autoState = ScanState.Done(result.values.sumOf { it.size })
@@ -199,7 +215,7 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
 
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 // Categories stacked vertically on the left.
-                Column(Modifier.width(160.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.width(160.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CATEGORY_ORDER.forEachIndexed { i, c ->
                         val selected = tab == i
                         Box(
@@ -225,37 +241,6 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
                 Spacer(Modifier.width(16.dp))
 
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    // Online sources used by auto search (M3U or JSON links), kept on the device.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = newSource,
-                            onValueChange = { newSource = it },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            placeholder = { Text("https://…/list.m3u") },
-                        )
-                        TextButton(onClick = {
-                            val u = newSource.trim()
-                            if (u.toHttpUrlOrNull() != null) {
-                                sources = (sources + u).distinct()
-                                store.saveScanSources(sources)
-                                newSource = ""
-                            }
-                        }) {
-                            Text(tr(lang, "إضافة رابط", "Ajouter", "Add link"))
-                        }
-                        if (sources.isNotEmpty()) {
-                            TextButton(onClick = {
-                                sources = emptyList()
-                                store.saveScanSources(emptyList())
-                            }) {
-                                Text(tr(lang, "مسح (${sources.size})", "Effacer", "Clear"))
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-
                     // Manual add: search the loaded channels and tap + to add the ones you choose.
                     OutlinedTextField(
                         value = manualQuery,
@@ -276,7 +261,10 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
 
                     Spacer(Modifier.height(8.dp))
 
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(tab, manualQuery, autoState) { listState.scrollToItem(0) }
                     LazyColumn(
+                        state = listState,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) {
@@ -287,13 +275,6 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
                                         tr(lang, "أُضيفت في آخر فحص (${addedNow.size})", "Ajoutées au dernier scan (${addedNow.size})", "Added in the last scan (${addedNow.size})"),
                                         style = MaterialTheme.typography.titleSmall,
                                     )
-                                }
-                                items(addedNow, key = { "new_" + it.favKey }) { ch ->
-                                    ChannelRow(ch) {
-                                        IconButton(onClick = { removeFav(ch) }) {
-                                            Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFC107))
-                                        }
-                                    }
                                 }
                             } else if (autoState is ScanState.Done) {
                                 item {
@@ -323,10 +304,10 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
                                     )
                                 }
                             }
-                            items(saved, key = { "saved_" + it.favKey }) { ch ->
-                                ChannelRow(ch) {
+                            items(shown, key = { "saved_" + it.favKey }) { ch ->
+                                FavoriteChannelRow(ch, { play(ch) }) {
                                     IconButton(onClick = { removeFav(ch) }) {
-                                        Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFC107))
+                                        Icon(Icons.Default.Star, contentDescription = tr(lang, "إزالة من المفضلة", "Retirer des favoris", "Remove from favorites"), tint = Color(0xFFFFC107))
                                     }
                                 }
                             }
@@ -336,7 +317,7 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
                             }
                             items(manualResults, key = { "res_" + it.favKey }) { ch ->
                                 val on = ch.favKey in savedKeys
-                                ChannelRow(ch) {
+                                FavoriteChannelRow(ch, { play(ch) }) {
                                     IconButton(
                                         onClick = {
                                             favs.merge(category, listOf(ch))
@@ -346,7 +327,7 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
                                     ) {
                                         Icon(
                                             if (on) Icons.Default.Star else Icons.Default.Add,
-                                            contentDescription = null,
+                                            contentDescription = if (on) tr(lang, "في المفضلة", "Dans les favoris", "In favorites") else tr(lang, "إضافة للمفضلة", "Ajouter aux favoris", "Add to favorites"),
                                             tint = if (on) Color(0xFFFFC107) else MaterialTheme.colorScheme.primary,
                                         )
                                     }
@@ -361,30 +342,12 @@ fun CategoriesScreen(channels: List<Channel>, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ChannelRow(ch: Channel, trailing: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    ch.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    ch.group,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            LanguageBadge(ch.language)
-            Spacer(Modifier.width(4.dp))
-            trailing()
-        }
+private fun FavoriteChannelRow(ch: Channel, onPlay: () -> Unit, trailing: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        ChannelRow(ch, fav = false, onClick = onPlay, onLongClick = null, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(4.dp))
+        LanguageBadge(ch.language)
+        trailing()
     }
 }
 

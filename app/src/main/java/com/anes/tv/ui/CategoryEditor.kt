@@ -8,10 +8,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Surface
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,31 +90,24 @@ internal fun CategoryEditorDialog(
         )
     }
 
-    var big by remember { mutableStateOf(false) }
-    val frac = if (big) 0.6f else 0.4f
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.fillMaxWidth(frac).fillMaxHeight(frac),
+            modifier = Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.94f),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
         ) {
-            // One LazyColumn holds the whole dialog, so the package list always gets real height.
-            LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            pick(lang, "تعديل الباقات", "Edit packages", "Modifier les paquets"),
-                            Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        )
-                        IconButton(onClick = { big = !big }) {
-                            Icon(
-                                if (big) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                contentDescription = pick(lang, "تكبير / تصغير", "Resize", "Agrandir / réduire"),
-                            )
-                        }
+            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        pick(lang, "تعديل الباقات", "Edit packages", "Modifier les paquets"),
+                        Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text(pick(lang, "تم", "Done", "Terminé"), fontSize = 13.sp)
                     }
                 }
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 item {
                     TextButton(onClick = { edit { it.copy(languageFirst = !it.languageFirst) } }) {
                         Text(
@@ -127,7 +117,7 @@ internal fun CategoryEditorDialog(
                                 "Packages in the app language first",
                                 "Paquets de la langue de l'application en premier",
                             ),
-                            fontSize = 14.sp,
+                            fontSize = 13.sp, lineHeight = 17.sp,
                         )
                     }
                 }
@@ -141,7 +131,7 @@ internal fun CategoryEditorDialog(
                         }
                         Text(
                             (if (pinned) "📌 " else "") + CategoryOrganizer.label(name, prefs) + "  (${counts[name] ?: 0})",
-                            Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            Modifier.weight(1f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         RowButton(Icons.Default.VerticalAlignTop, pick(lang, "تثبيت في الأعلى", "Pin to top", "Épingler en haut")) {
@@ -169,7 +159,7 @@ internal fun CategoryEditorDialog(
                     items(hiddenNames.size) { i ->
                         val name = hiddenNames[i]
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(CategoryOrganizer.label(name, prefs), Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(CategoryOrganizer.label(name, prefs), Modifier.weight(1f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             RowButton(Icons.Default.Visibility, pick(lang, "إظهار", "Show", "Afficher")) {
                                 edit { CategoryOrganizer.setHidden(it, name, false) }
                             }
@@ -184,9 +174,8 @@ internal fun CategoryEditorDialog(
                         if (!prefs.isDefault) TextButton(onClick = { edit { CategoryPrefs(languageFirst = it.languageFirst) } }) {
                             Text(pick(lang, "إعادة الضبط", "Reset all", "Tout réinitialiser"), fontSize = 13.sp)
                         }
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = onDismiss) { Text(pick(lang, "تم", "Done", "Terminé")) }
                     }
+                }
                 }
             }
         }

@@ -236,7 +236,9 @@ class PlayerActivity : ComponentActivity() {
             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
         val dataSources = OkHttpDataSource.Factory(client).setUserAgent(store.userAgent)
-        player = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+        val ongoing = LiveTransfer.take(intent.getLongExtra(LiveTransfer.EXTRA, 0L), current)
+        fromPreview = ongoing != null
+        player = ongoing ?: ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
             .setLoadControl(loadControl)
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, dataSources)))
             .build()
@@ -244,7 +246,19 @@ class PlayerActivity : ComponentActivity() {
 
         com.anes.tv.ui.UiScale.load(store)
         setContent { AnesTheme(store.paletteId, store.uiStyle) { PlayerUi() } }
-        play(index)
+        if (ongoing == null) {
+            play(index)
+        } else {
+            player.volume = 1f
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).build()
+            playing = player.isPlaying
+            tracks = player.currentTracks
+            playerListener.onPlaybackStateChanged(player.playbackState)
+            isFav = store.favorites().any { it.favKey == current.favKey }
+            loadEpg(current)
+            showControls()
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -266,9 +280,26 @@ class PlayerActivity : ComponentActivity() {
         if (isInPictureInPictureMode && ::player.isInitialized) player.playWhenReady = true
     }
 
+    private var fromPreview = false
+    private var returnedToPreview = false
+
+    override fun onPause() {
+        // The previous activity resumes before onStop, so hand off here, not in onDestroy.
+        if (isFinishing && fromPreview && !returnedToPreview && ::player.isInitialized &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !isInPictureInPictureMode) &&
+            resolveJob?.isActive != true && LiveTransfer.returnToPreview(current, player)) {
+            returnedToPreview = true
+            retryJob?.cancel()
+            hideJob?.cancel()
+            player.removeListener(playerListener)
+            playerView?.player = null
+        }
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
-        if (::player.isInitialized) {
+        if (::player.isInitialized && !returnedToPreview) {
             savePosition()
             player.pause()
         }
@@ -276,7 +307,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         stopProgressive()
-        if (::player.isInitialized) {
+        if (::player.isInitialized && !returnedToPreview) {
             savePosition()
             player.removeListener(playerListener)
             player.release()

@@ -564,6 +564,16 @@ private fun Panes(
     }
     var selKey by remember(section, category) { mutableStateOf<String?>(null) }
     val cur = shown.firstOrNull { it.favKey == selKey } ?: shown.firstOrNull()
+    if (cur?.kind == Kind.LIVE) {
+        androidx.compose.runtime.DisposableEffect(shown, section, category) {
+            val unsubscribe = com.anes.tv.LiveTransfer.listen { channel ->
+                val match = shown.firstOrNull { it.kind == Kind.LIVE && it.url == channel.url }
+                if (match != null) selKey = match.favKey
+                match != null
+            }
+            onDispose { unsubscribe() }
+        }
+    }
 
     fun play(ch: Channel, index: Int) {
         when (ch.kind) {

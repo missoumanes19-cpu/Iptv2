@@ -18,8 +18,13 @@ fun startPlayback(ctx: Context, items: List<Channel>, index: Int) {
     PlaybackQueue.index = index.coerceIn(0, items.lastIndex)
     val engine = com.anes.tv.data.Store(ctx).playerEngine
     if ((engine == "MX" || engine == "ASK") && openExternal(ctx, items[PlaybackQueue.index], engine)) return
-    val target = PlayerActivity::class.java
-    ctx.startActivity(Intent(ctx, target))
+    val transfer = LiveTransfer.reserve(items[PlaybackQueue.index])
+    try {
+        ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra(LiveTransfer.EXTRA, transfer))
+    } catch (e: RuntimeException) {
+        LiveTransfer.cancel(transfer)
+        throw e
+    }
 }
 
 /** Opens the stream in MX Player (or a chooser). Returns false so the caller can fall back to the built-in player. */

@@ -100,7 +100,9 @@ fun AnesApp(vm: MainViewModel) {
                 Dest.FFMPEG -> FfmpegToolsScreen(onBack = { pop() })
                 Dest.RADIO -> RadioScreen(onBack = { pop() })
                 Dest.MATCHES -> MatchScheduleScreen(onBack = { pop() })
-                Dest.CATEGORIES -> CategoriesScreen(channels = allChannels, onBack = { pop() })
+                Dest.CATEGORIES -> CategoriesScreen(
+                    channels = allChannels, onBack = { pop() }, onPlay = play, onOpenSeries = openSeries,
+                )
                 Dest.SERIES -> SeriesScreen(vm, onBack = { vm.closeSeries(); pop() }, onPlay = play)
             }
         }
