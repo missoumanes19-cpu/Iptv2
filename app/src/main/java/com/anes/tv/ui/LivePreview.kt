@@ -34,7 +34,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -60,8 +59,8 @@ internal fun LivePreview(ch: Channel, modifier: Modifier, expand: () -> Unit) {
         DisposableEffect(source, generation) {
             val session = LiveTransfer.reclaim(ch) ?: run {
                 val engine = ExoPlayer.Builder(app, DefaultRenderersFactory(app).setEnableDecoderFallback(true))
-                    .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(app, source)))
-                    .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(2500, 8000, 750, 1500).build())
+                    .setMediaSourceFactory(DefaultMediaSourceFactory(com.anes.tv.features.RecordingDataSource.Factory(DefaultDataSource.Factory(app, source))))
+                    .setLoadControl(com.anes.tv.playerLoadControl(prefs))
                     .build()
                 engine.volume = 0f
                 engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon().setMaxVideoSize(960, 540).build()

@@ -67,6 +67,8 @@ fun DownloadsScreen(onBack: () -> Unit) {
     val store = remember { Store(ctx) }
     var pickFor by remember { mutableStateOf<DownloadItem?>(null) }
     BackHandler { onBack() }
+    var showRecordings by remember { mutableStateOf(false) }
+    if (showRecordings) RecordingsDialog { showRecordings = false }
 
     pickFor?.let { d ->
         AlertDialog(
@@ -95,6 +97,10 @@ fun DownloadsScreen(onBack: () -> Unit) {
             ) { AppIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
             Spacer(Modifier.size(10.dp))
             Text(stringResource(R.string.downloads_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { showRecordings = true }) {
+                Text(if (store.language == "ar") "⏺ التسجيلات" else "⏺ Recordings")
+            }
         }
         Spacer(Modifier.size(8.dp))
         val store = remember { Store(ctx) }
@@ -103,6 +109,13 @@ fun DownloadsScreen(onBack: () -> Unit) {
             subLang = nextSubLang(subLang)
             store.downloadSubLang = subLang
         }) { Text(stringResource(R.string.dl_sub_label, subLangName(subLang))) }
+        var parts by remember { mutableStateOf(store.downloadParts) }
+        val ar = store.language == "ar"
+        TextButton(onClick = {
+            parts = when (parts) { 1 -> 4; 4 -> 8; 8 -> 16; else -> 1 }
+            store.downloadParts = parts
+        }) { Text(if (ar) "أجزاء التحميل للملفات الجديدة: $parts" else "Connections for new downloads: $parts") }
+        Text(if (ar) "مكان الحفظ: Download/ANES TV" else "Saved in Download/ANES TV", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.size(8.dp))
 
         if (items.isEmpty()) {
@@ -115,6 +128,42 @@ fun DownloadsScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun RecordingsDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val ar = remember { Store(ctx).language == "ar" }
+    fun list() = com.anes.tv.features.Recorder.folder(ctx).listFiles { f -> f.name.endsWith(".ts") }
+        ?.sortedByDescending { it.lastModified() }.orEmpty()
+    var files by remember { mutableStateOf(list()) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (ar) "التسجيلات" else "Recordings") },
+        text = {
+            if (files.isEmpty()) Text(if (ar) "لا توجد تسجيلات" else "No recordings")
+            else androidx.compose.foundation.lazy.LazyColumn {
+                items(files, key = { it.path }) { f ->
+                    Column {
+                        Text("${f.nameWithoutExtension} • ${fmtSize(f.length())}", maxLines = 2)
+                        Row {
+                            TextButton(onClick = {
+                                onClose()
+                                val channel = Channel(id = f.path, name = f.nameWithoutExtension, group = "", logo = "",
+                                    url = Uri.fromFile(f).toString(), kind = Kind.VOD)
+                                startPlayback(ctx, listOf(channel), 0)
+                            }) { Text(if (ar) "تشغيل" else "Play") }
+                            TextButton(onClick = {
+                                f.delete()
+                                files = list()
+                            }) { Text(if (ar) "حذف" else "Delete") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(if (ar) "إغلاق" else "Close") } },
+    )
 }
 
 @Composable

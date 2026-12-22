@@ -111,7 +111,6 @@ import kotlin.math.roundToInt
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -191,6 +190,7 @@ class PlayerActivity : ComponentActivity() {
     private var hideJob: Job? = null
     private var retryJob: Job? = null
     private var retries = 0
+    private var stallJob: Job? = null
 
     private val current: Channel get() = queue[index]
     private val seekable: Boolean get() = durationMs > 0
@@ -221,15 +221,6 @@ class PlayerActivity : ComponentActivity() {
         val client = buildHttpClient(store)
         epgApi = XtreamApi(client, DiskCache(File(cacheDir, "http")))
 
-        val bufferMs = store.bufferSeconds.coerceIn(5, 120) * 1000
-        val preMs = store.prebufferSeconds.coerceIn(0, 30) * 1000
-        val minMs = maxOf(bufferMs, preMs)
-        val cacheMb = if (store.weakDevice) minOf(store.cacheMb, 32) else store.cacheMb
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(minMs, maxOf(bufferMs * 2, minMs), maxOf(1500, preMs), maxOf(3000, preMs))
-            .setTargetBufferBytes(cacheMb.coerceIn(8, 512) * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
         resize = when (store.aspect) {
             "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -239,8 +230,8 @@ class PlayerActivity : ComponentActivity() {
         val ongoing = LiveTransfer.take(intent.getLongExtra(LiveTransfer.EXTRA, 0L), current)
         fromPreview = ongoing != null
         player = ongoing ?: ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
-            .setLoadControl(loadControl)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, dataSources)))
+            .setLoadControl(playerLoadControl(store))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(com.anes.tv.features.RecordingDataSource.Factory(DefaultDataSource.Factory(this, dataSources))))
             .build()
         player.addListener(playerListener)
 
@@ -290,6 +281,7 @@ class PlayerActivity : ComponentActivity() {
             resolveJob?.isActive != true && LiveTransfer.returnToPreview(current, player)) {
             returnedToPreview = true
             retryJob?.cancel()
+            cancelStallWatch()
             hideJob?.cancel()
             player.removeListener(playerListener)
             playerView?.player = null
@@ -299,6 +291,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        com.anes.tv.features.Recorder.stop()
         if (::player.isInitialized && !returnedToPreview) {
             savePosition()
             player.pause()
@@ -333,6 +326,7 @@ class PlayerActivity : ComponentActivity() {
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_READY) takeStartSubs()
             buffering = state == Player.STATE_BUFFERING
+            if (buffering) watchStall() else cancelStallWatch()
             when (state) {
                 Player.STATE_READY -> {
                     error = null
@@ -361,6 +355,29 @@ class PlayerActivity : ComponentActivity() {
             if (liveEnabled) resetLine()
         }
 
+    }
+
+    /** A live server can stop sending without closing the connection: reconnect instead of waiting. */
+    private fun watchStall() {
+        if (current.kind != Kind.LIVE || stallJob?.isActive == true) return
+        stallJob = lifecycleScope.launch {
+            delay(12_000)
+            if (!player.playWhenReady || player.playbackState != Player.STATE_BUFFERING) return@launch
+            player.stop()
+            if (retries < 3) {
+                retries++
+                scheduleRetry(0)
+            } else {
+                buffering = false
+                error = getString(R.string.err_playback)
+                controls = true
+            }
+        }
+    }
+
+    private fun cancelStallWatch() {
+        stallJob?.cancel()
+        stallJob = null
     }
 
     private fun scheduleRetry(delayMs: Long) {
@@ -454,7 +471,9 @@ class PlayerActivity : ComponentActivity() {
         stopLive()
         stopProgressive()
         consentFor = null
+        com.anes.tv.features.Recorder.stop()
         retryJob?.cancel()
+        cancelStallWatch()
         savePosition()
         index = i.coerceIn(0, queue.lastIndex)
         retries = 0
@@ -511,11 +530,13 @@ class PlayerActivity : ComponentActivity() {
             .setMediaMetadata(MediaMetadata.Builder().setTitle(ch.name).build())
             .apply { if (looksHls(streamUrl)) setMimeType(MimeTypes.APPLICATION_M3U8) }
             .build()
+        com.anes.tv.features.Recorder.retarget(streamUrl)
         player.setMediaItem(item)
         val saved = store.position(ch.url)
         if (saved > 0) player.seekTo(saved)
         player.prepare()
         player.playWhenReady = true
+        watchStall()
         attachSidecarSubtitle(ch.url)
         startSmartPreload(ch, holdStart = true)
         player.setPlaybackSpeed(speed)
@@ -739,6 +760,12 @@ class PlayerActivity : ComponentActivity() {
             }
             showControls()
         }
+    }
+
+    private fun toggleRecording() {
+        if (current.kind != Kind.LIVE) return
+        val url = player.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
+        com.anes.tv.features.Recorder.toggle(this, url, current.name, store.userAgent, canTap = true, arabic = store.language == "ar")
     }
 
     private fun setSleepTimer(minutes: Int) {
@@ -1164,6 +1191,7 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { togglePlay(); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); showControls(); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.pause(); showControls(); return true }
+            KeyEvent.KEYCODE_MEDIA_RECORD -> { toggleRecording(); return true }
             KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> { step(+1); return true }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> { step(-1); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); return true }
@@ -1254,6 +1282,17 @@ class PlayerActivity : ComponentActivity() {
                             TextButton({ retries = 0; error = null; scheduleRetry(0) }) { Text(stringResource(R.string.retry)) }
                             TextButton({ finish() }) { Text(stringResource(R.string.close)) }
                         }
+                    }
+                }
+
+                val recording = com.anes.tv.features.Recorder.recording
+                if (current.kind == Kind.LIVE && (controls || recording)) {
+                    TextButton(
+                        { toggleRecording() },
+                        Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)
+                            .background(if (recording) Color(0xCCD32F2F) else Color(0xCC000000), RoundedCornerShape(24.dp)),
+                    ) {
+                        Text(if (recording) tr("■ إيقاف التسجيل", "■ Stop", "■ Arrêter") else tr("● تسجيل", "● Record", "● Enregistrer"), color = Color.White)
                     }
                 }
 

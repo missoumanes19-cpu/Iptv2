@@ -351,14 +351,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     }
     val defaultPlayerCard: @Composable () -> Unit = {
         SettingCard(t("المشغّل الافتراضي", "Default player"), Icons.Default.SmartDisplay) {
-            Chips(
-                listOf(
-                    "MEDIA3" to "ExoPlayer",
-                    "MX" to "MX Player",
-                    "ASK" to t("اختيار تطبيق خارجي", "Choose external app"),
-                ),
-                engine,
-            ) { engine = it; store.playerEngine = it }
+            Chips(listOf("EXO" to "ExoPlayer", "VLC" to "VLC"), engine) { engine = it; store.playerEngine = it }
         }
     }
     val playerCard: @Composable () -> Unit = {

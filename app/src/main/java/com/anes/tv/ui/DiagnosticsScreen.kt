@@ -92,6 +92,12 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
         else -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(exp * 1000))
     }
     val status = user?.optString("status").orEmpty()
+    // The built-in online server keeps its expiry date private.
+    val activeKey = store.activeKey.orEmpty()
+    val onlineServer = store.serverType == "github" || runCatching {
+        val keys = org.json.JSONArray(store.getJson("online_profile_keys") ?: "[]")
+        (0 until keys.length()).any { keys.optString(it) == activeKey }
+    }.getOrDefault(false)
     val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrDefault("—")
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
@@ -116,7 +122,7 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
         ) {
             DiagRow(stringResource(R.string.diag_latency), latency?.let { "$it ms" } ?: "—", bad = (latency ?: 0L) > 3000)
             DiagRow(stringResource(R.string.diag_status), status.ifBlank { "—" }, bad = user != null && status.lowercase() != "active")
-            DiagRow(stringResource(R.string.diag_expiry), expText)
+            if (!onlineServer) DiagRow(stringResource(R.string.diag_expiry), expText)
             DiagRow(
                 stringResource(R.string.diag_connections),
                 user?.let { "${it.optString("active_cons", "-")} / ${it.optString("max_connections", "-")}" } ?: "—",

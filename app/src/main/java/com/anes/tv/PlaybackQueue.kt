@@ -16,8 +16,10 @@ fun startPlayback(ctx: Context, items: List<Channel>, index: Int) {
     if (items.isEmpty()) return
     PlaybackQueue.items = items
     PlaybackQueue.index = index.coerceIn(0, items.lastIndex)
-    val engine = com.anes.tv.data.Store(ctx).playerEngine
-    if ((engine == "MX" || engine == "ASK") && openExternal(ctx, items[PlaybackQueue.index], engine)) return
+    if (com.anes.tv.data.Store(ctx).playerEngine == "VLC") {
+        ctx.startActivity(Intent(ctx, VlcPlayerActivity::class.java))
+        return
+    }
     val transfer = LiveTransfer.reserve(items[PlaybackQueue.index])
     try {
         ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra(LiveTransfer.EXTRA, transfer))
@@ -25,23 +27,4 @@ fun startPlayback(ctx: Context, items: List<Channel>, index: Int) {
         LiveTransfer.cancel(transfer)
         throw e
     }
-}
-
-/** Opens the stream in MX Player (or a chooser). Returns false so the caller can fall back to the built-in player. */
-private fun openExternal(ctx: Context, ch: Channel, engine: String): Boolean {
-    // Stalker links are requested at play time by the built-in player.
-    if (com.anes.tv.features.StalkerLinks.isPending(ch.url)) return false
-    fun view(pkg: String?) = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(android.net.Uri.parse(ch.url), "video/*")
-        putExtra("title", ch.name)
-        if (pkg != null) setPackage(pkg)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    if (engine == "MX") {
-        for (pkg in listOf("com.mxtech.videoplayer.pro", "com.mxtech.videoplayer.ad")) {
-            try { ctx.startActivity(view(pkg)); return true } catch (_: Exception) { }
-        }
-        return false
-    }
-    return try { ctx.startActivity(Intent.createChooser(view(null), ch.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
 }

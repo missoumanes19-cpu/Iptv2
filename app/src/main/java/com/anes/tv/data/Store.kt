@@ -28,10 +28,15 @@ class Store(context: Context) {
         get() = sp.getInt("buffer_s", 30)
         set(v) { sp.edit().putInt("buffer_s", v).apply() }
 
-    /** Playback engine: MEDIA3 (default) or LIBVLC. */
+    /** Built-in playback engine: EXO (default) or VLC. */
     var playerEngine: String
-        get() = sp.getString("player_engine", "MEDIA3") ?: "MEDIA3"
-        set(v) { sp.edit().putString("player_engine", if (v in setOf("MX", "ASK")) v else "MEDIA3").apply() }
+        get() = if (sp.getString("player_engine", "EXO") == "VLC") "VLC" else "EXO"
+        set(v) { sp.edit().putString("player_engine", v).apply() }
+
+    /** Parallel connections per download. */
+    var downloadParts: Int
+        get() = sp.getInt("download_parts", 4)
+        set(v) { sp.edit().putInt("download_parts", v).apply() }
 
     var language: String
         get() = sp.getString("lang", null) ?: defaultLanguage()

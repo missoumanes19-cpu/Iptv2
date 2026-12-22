@@ -1,4 +1,4 @@
-# LibVLC is loaded through JNI and reflection; keep its classes intact.
+# LibVLC is loaded through JNI and reflection.
 -keep class org.videolan.** { *; }
 -dontwarn org.videolan.**
 

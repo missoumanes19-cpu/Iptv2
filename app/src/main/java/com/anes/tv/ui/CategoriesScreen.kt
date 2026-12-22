@@ -20,6 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
@@ -126,6 +129,8 @@ fun CategoriesScreen(
     var lastAdded by remember { mutableStateOf<Map<ChannelCategory, List<Channel>>>(emptyMap()) }
     val sources = remember { store.scanSources() }
     var manualQuery by remember { mutableStateOf("") }
+    var showManual by remember { mutableStateOf(false) }
+    var askDelete by remember { mutableStateOf(false) }
 
     val category = CATEGORY_ORDER[tab]
 
@@ -189,7 +194,40 @@ fun CategoriesScreen(
         version++
     }
 
+    fun deleteChannels(targets: List<ChannelCategory>) {
+        targets.forEach { favs.clear(it) }
+        lastAdded = lastAdded.filterKeys { it !in targets }
+        autoState = ScanState.Idle
+        askDelete = false
+        version++
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(lang)) {
+        if (askDelete) {
+            AlertDialog(
+                onDismissRequest = { askDelete = false },
+                title = { Text(tr(lang, "حذف القنوات", "Supprimer les chaînes", "Delete channels")) },
+                text = {
+                    Text(tr(lang,
+                        "سيتم حذف القنوات من قوائم هذه الصفحة، بما فيها المضافة يدوياً.",
+                        "Les chaînes de ces listes seront supprimées, y compris les ajouts manuels.",
+                        "Channels in these lists will be deleted, including manually added ones."))
+                },
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(onClick = { deleteChannels(listOf(category)) }) {
+                            Text(tr(lang, "حذف قائمة ${category.label(lang)}", "Supprimer la liste ${category.label(lang)}", "Delete the ${category.label(lang)} list"))
+                        }
+                        TextButton(onClick = { deleteChannels(CATEGORY_ORDER) }) {
+                            Text(tr(lang, "حذف كل القوائم", "Supprimer toutes les listes", "Delete all lists"))
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { askDelete = false }) { Text(tr(lang, "إلغاء", "Annuler", "Cancel")) }
+                },
+            )
+        }
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
@@ -208,6 +246,21 @@ fun CategoriesScreen(
                     }
                     Spacer(Modifier.width(6.dp))
                     Text(autoLabel(autoState, lang))
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = {
+                    showManual = !showManual
+                    if (!showManual) manualQuery = ""
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr(lang, "بحث يدوي", "Recherche manuelle", "Manual search"))
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = { askDelete = true }, enabled = autoState != ScanState.Searching) {
+                    Icon(Icons.Default.Delete, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr(lang, "حذف", "Supprimer", "Delete"))
                 }
             }
 
@@ -241,7 +294,8 @@ fun CategoriesScreen(
                 Spacer(Modifier.width(16.dp))
 
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    // Manual add: search the loaded channels and tap + to add the ones you choose.
+                    // Manual add: opened by the header button; tap + to add the channels you choose.
+                    if (showManual) {
                     OutlinedTextField(
                         value = manualQuery,
                         onValueChange = { manualQuery = it },
@@ -260,6 +314,7 @@ fun CategoriesScreen(
                     )
 
                     Spacer(Modifier.height(8.dp))
+                    }
 
                     val listState = rememberLazyListState()
                     LaunchedEffect(tab, manualQuery, autoState) { listState.scrollToItem(0) }
@@ -296,7 +351,7 @@ fun CategoriesScreen(
                                     Text(
                                         tr(
                                             lang,
-                                            "لا توجد قنوات بعد. اضغط «بحث تلقائي» أو ابحث يدوياً.",
+                                            "لا توجد قنوات بعد. اضغط «بحث تلقائي» أو «بحث يدوي».",
                                             "Aucune chaîne. Appuyez sur « Recherche auto » ou cherchez.",
                                             "No channels yet. Tap “Auto search” or search manually.",
                                         ),

@@ -30,6 +30,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val settings = Store(this)
         com.anes.tv.ui.UiScale.load(settings)
+        // Android 9 and older need permission to save into the public Download folder.
+        if (android.os.Build.VERSION.SDK_INT in 23..28 &&
+            checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 41)
+        }
         com.anes.tv.features.DownloadQueue.init(applicationContext, com.anes.tv.data.buildHttpClient(settings), settings)
         setContent {
             val palette by vm.palette.collectAsStateWithLifecycle()

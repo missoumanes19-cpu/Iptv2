@@ -49,6 +49,8 @@ class CategoryFavorites(private val store: Store) {
         save(c, load(c).filter { it.favKey != favKey })
     }
 
+    fun clear(c: ChannelCategory) = save(c, emptyList())
+
     private fun save(c: ChannelCategory, list: List<Channel>) {
         store.putJson(key(c), JSONArray(list.map { it.toJson() }).toString())
     }

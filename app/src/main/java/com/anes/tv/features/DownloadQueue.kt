@@ -1,6 +1,13 @@
 package com.anes.tv.features
 
 import android.content.Context
+import android.media.MediaScannerConnection
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import okhttp3.Protocol
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.util.concurrent.atomic.AtomicLongArray
 import android.os.Environment
 import com.anes.tv.data.DEFAULT_UA
 import com.anes.tv.data.Store
@@ -32,8 +39,8 @@ data class DownloadItem(
 }
 
 /**
- * In-app download queue. One file at a time, saved in the app's own folder (no storage permission).
- * Pause and resume continue from the bytes already on disk (HTTP Range). The list survives restarts.
+ * In-app download queue. One file at a time, saved in the phone's Download/ANES TV folder.
+ * A file is split into parts fetched in parallel; pause and resume continue every part (HTTP Range).
  */
 object DownloadQueue {
     private lateinit var http: OkHttpClient
@@ -45,12 +52,19 @@ object DownloadQueue {
     val items: StateFlow<List<DownloadItem>> = _items.asStateFlow()
     private var current: Job? = null
     private var currentId: String? = null
+    private lateinit var app: Context
+    /** Open connections, closed at once on pause or delete. */
+    private val calls: MutableSet<okhttp3.Call> = java.util.Collections.synchronizedSet(HashSet<okhttp3.Call>())
+    private fun cancelCurrent() {
+        current?.cancel()
+        synchronized(calls) { calls.forEach { it.cancel() } }
+    }
 
     fun init(context: Context, client: OkHttpClient, settings: Store) {
         if (::dir.isInitialized) return
         http = client
         store = settings
-        val app = context.applicationContext
+        app = context.applicationContext
         dir = app.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: File(app.filesDir, "downloads")
         dir.mkdirs()
         indexFile = File(dir, "index.json")
@@ -68,6 +82,15 @@ object DownloadQueue {
     @Synchronized
     fun enqueueBatch(entries: List<Pair<String, String>>): Int {
         val seen = _items.value.mapTo(hashSetOf()) { it.url }
+        val taken = _items.value.mapTo(hashSetOf()) { it.path }
+        fun freeFile(name: String, ext: String): File {
+            val folder = publicDir()
+            var n = 1
+            var file = File(folder, "$name.$ext")
+            while (file.exists() || file.path in taken) file = File(folder, "$name (${++n}).$ext")
+            taken.add(file.path)
+            return file
+        }
         val additions = entries.mapNotNull { (name, raw) ->
             val url = raw.trim()
             if (!(url.startsWith("https://") || url.startsWith("http://")) || !seen.add(url)) return@mapNotNull null
@@ -75,7 +98,7 @@ object DownloadQueue {
             val ext = url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "mkv")
                 .takeIf { it.matches(Regex("[a-zA-Z0-9]{1,5}")) } ?: "mkv"
             val safe = name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").trim().take(64).ifEmpty { "download" }
-            DownloadItem(id, name.ifBlank { safe }, url, File(dir, "$id-$safe.$ext").path)
+            DownloadItem(id, name.ifBlank { safe }, url, freeFile(safe, ext).path)
         }
         if (additions.isNotEmpty()) {
             update { it + additions }
@@ -84,10 +107,21 @@ object DownloadQueue {
         return additions.size
     }
 
+    /** Download/ANES TV, visible to file managers. Falls back to the app folder without permission. */
+    private fun publicDir(): File {
+        val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "ANES TV")
+        return if ((folder.isDirectory || folder.mkdirs()) && folder.canWrite()) folder else dir
+    }
+
+    private fun partFile(item: DownloadItem) = File(item.path + ".part")
+    private fun stateFile(id: String) = File(dir, "$id.parts")
+
+    private fun scan(path: String) = MediaScannerConnection.scanFile(app, arrayOf(path), null, null)
+
     @Synchronized
     fun pause(id: String) {
         update { list -> list.map { if (it.id == id && (it.status == "queued" || it.status == "downloading")) it.copy(status = "paused") else it } }
-        if (currentId == id) current?.cancel()
+        if (currentId == id) cancelCurrent()
     }
 
     fun resume(id: String) {
@@ -99,8 +133,11 @@ object DownloadQueue {
     fun delete(id: String) {
         val item = _items.value.firstOrNull { it.id == id } ?: return
         update { list -> list.filterNot { it.id == id } }
-        if (currentId == id) current?.cancel()
-        File(item.path).delete()
+        if (currentId == id) cancelCurrent()
+        val base = item.path.substringBeforeLast('.')
+        val subtitles = item.subtitles + "$base.srt"
+        (subtitles + item.path + partFile(item).path + stateFile(id).path).forEach { File(it).delete() }
+        scan(item.path)
     }
 
     @Synchronized
@@ -130,27 +167,165 @@ object DownloadQueue {
         worker.start()
     }
 
+    private class HttpError(val code: Int) : IOException("HTTP $code")
+    private class Segment(val start: Long, val end: Long, var done: Long)
+
+    private val downloader by lazy { http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
+
+    private fun request(url: String, range: String?) = Request.Builder().url(url)
+        .header("User-Agent", DEFAULT_UA)
+        .header("Accept-Encoding", "identity")
+        .apply { if (range != null) header("Range", range) }
+        .build()
+
+    /** Size of the file when the server supports ranges, otherwise -1. */
+    private fun probe(url: String): Long = downloader.newCall(request(url, "bytes=0-0")).execute().use { r ->
+        if (!r.isSuccessful) throw HttpError(r.code)
+        if (r.code != 206) -1L else r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1L
+    }
+
+    private fun progress(id: String, got: Long, total: Long) {
+        update { list -> list.map { if (it.id == id && it.status != "paused") it.copy(status = "downloading", received = got, total = total, error = null) else it } }
+    }
+
     private suspend fun download(id: String) {
         val item = _items.value.firstOrNull { it.id == id } ?: return
-        val file = File(item.path)
-        val have = if (file.exists()) file.length() else 0L
-        val req = Request.Builder().url(item.url).header("User-Agent", DEFAULT_UA)
-            .apply { if (have > 0) header("Range", "bytes=$have-") }
-            .build()
-        val worker = currentCoroutineContext()
-        http.newCall(req).execute().use { r ->
-            worker.ensureActive()
-            if (!r.isSuccessful && r.code != 206) { fail(id, "HTTP ${r.code}"); return }
-            val body = r.body ?: run { fail(id, "empty response"); return }
-            val resumed = r.code == 206 && have > 0
-            var got = if (resumed) have else 0L
-            if (!resumed && file.exists()) file.delete()
-            val total = body.contentLength().let { if (it > 0) it + got else -1L }
-            update { list -> list.map { if (it.id == id && it.status != "paused" && current?.isActive == true) it.copy(status = "downloading", received = got, total = total, error = null) else it } }
-            body.byteStream().use { input ->
-                FileOutputStream(file, resumed).use { out ->
+        val target = File(item.path)
+        target.parentFile?.mkdirs()
+        val part = partFile(item)
+        // A partial file left by the previous version continues from its length.
+        if (!part.exists() && target.exists()) target.renameTo(part)
+        var failures = 0
+        var parallel = store.downloadParts
+        while (true) {
+            val before = _items.value.firstOrNull { it.id == id }?.received ?: return
+            try {
+                val total = probe(item.url)
+                if (total > 0) segmented(item, part, total, parallel) else stream(item, part)
+                break
+            } catch (e: IOException) {
+                currentCoroutineContext().ensureActive()
+                // Many IPTV accounts allow one connection only: keep the progress and use one.
+                if (e is HttpError && parallel > 1) {
+                    parallel = 1
+                    continue
+                }
+                val now = _items.value.firstOrNull { it.id == id }?.received ?: return
+                failures = if (now > before) 1 else failures + 1
+                if (failures > 5) throw e
+                delay(2000L * failures)
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        if (!part.renameTo(target)) throw IOException("تعذر حفظ الملف")
+        stateFile(id).delete()
+        scan(target.path)
+        update { list ->
+            list.map { if (it.id == id) it.copy(status = "done", received = target.length(), total = target.length(), error = null) else it }
+        }
+        _items.value.firstOrNull { it.id == id }?.let { done -> runCatching { fetchSubtitle(done) } }
+    }
+
+    private fun loadSegments(item: DownloadItem, part: File, total: Long, count: Int): List<Segment> {
+        val saved = runCatching {
+            val o = JSONObject(stateFile(item.id).readText())
+            check(o.getLong("total") == total && part.length() == total)
+            val a = o.getJSONArray("parts")
+            (0 until a.length()).map { a.getJSONArray(it).let { p -> Segment(p.getLong(0), p.getLong(1), p.getLong(2)) } }
+        }.getOrNull()
+        if (saved != null) return saved
+        // No saved state: bytes at the start of a plain partial file are still valid.
+        val have = if (!stateFile(item.id).exists() && part.length() < total) part.length() else 0L
+        val pieces = if (total - have < 4L * 1024 * 1024) 1 else count
+        val size = (total - have) / pieces
+        val fresh = (0 until pieces).map { i ->
+            val start = have + i * size
+            Segment(start, if (i == pieces - 1) total - 1 else start + size - 1, 0L)
+        }
+        return if (have > 0) listOf(Segment(0, have - 1, have)) + fresh else fresh
+    }
+
+    private suspend fun segmented(item: DownloadItem, part: File, total: Long, parallel: Int) {
+        val segments = loadSegments(item, part, total, store.downloadParts)
+        val missing = total - segments.sumOf { it.done }
+        if (part.length() < total && (part.parentFile?.usableSpace ?: 0L) < missing) {
+            fail(item.id, "لا توجد مساحة كافية في الهاتف")
+            throw CancellationException()
+        }
+        val done = AtomicLongArray(segments.size)
+        segments.forEachIndexed { i, s -> done.set(i, s.done) }
+        fun got() = segments.indices.sumOf { done.get(it) }
+        fun persist() {
+            val a = JSONArray()
+            segments.forEachIndexed { i, s -> a.put(JSONArray().put(s.start).put(s.end).put(done.get(i))) }
+            stateFile(item.id).writeText(JSONObject().put("total", total).put("parts", a).toString())
+        }
+        // State is written before the file grows, so its length is never mistaken for progress.
+        persist()
+        RandomAccessFile(part, "rw").use { it.setLength(total) }
+        progress(item.id, got(), total)
+        val gate = Semaphore(parallel)
+        try {
+            coroutineScope {
+                val ticker = launch {
+                    while (true) {
+                        delay(700)
+                        persist()
+                        progress(item.id, got(), total)
+                    }
+                }
+                segments.indices.map { i ->
+                    launch { gate.withPermit { fetchSegment(item.url, part, segments[i], done, i) } }
+                }.joinAll()
+                ticker.cancel()
+            }
+        } finally {
+            if (_items.value.any { it.id == item.id }) {
+                persist()
+                update { list -> list.map { if (it.id == item.id) it.copy(received = got()) else it } }
+            }
+        }
+    }
+
+    private suspend fun fetchSegment(url: String, part: File, s: Segment, done: AtomicLongArray, i: Int) {
+        val from = s.start + done.get(i)
+        if (from > s.end) return
+        val call = downloader.newCall(request(url, "bytes=$from-${s.end}"))
+        calls.add(call)
+        try {
+            call.execute().use { r ->
+                if (r.code != 206) throw HttpError(r.code)
+                val input = r.body?.byteStream() ?: throw IOException("empty response")
+                RandomAccessFile(part, "rw").use { out ->
+                    out.seek(from)
                     val buf = ByteArray(64 * 1024)
-                    var last = System.currentTimeMillis()
+                    var left = s.end - from + 1
+                    while (left > 0) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                        if (n < 0) throw IOException("connection closed")
+                        out.write(buf, 0, n)
+                        left -= n
+                        done.addAndGet(i, n.toLong())
+                    }
+                }
+            }
+        } finally {
+            calls.remove(call)
+        }
+    }
+
+    /** For servers without range support: one connection, from the beginning. */
+    private suspend fun stream(item: DownloadItem, part: File) {
+        downloader.newCall(request(item.url, null)).execute().use { r ->
+            if (!r.isSuccessful) throw HttpError(r.code)
+            val body = r.body ?: throw IOException("empty response")
+            val total = body.contentLength()
+            var got = 0L
+            var last = 0L
+            body.byteStream().use { input ->
+                FileOutputStream(part).use { out ->
+                    val buf = ByteArray(64 * 1024)
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         val n = input.read(buf)
@@ -159,16 +334,12 @@ object DownloadQueue {
                         got += n
                         if (System.currentTimeMillis() - last > 500) {
                             last = System.currentTimeMillis()
-                            update { list -> list.map { if (it.id == id) it.copy(received = got) else it } }
+                            progress(item.id, got, total)
                         }
                     }
                 }
             }
-            update { list ->
-                list.map { if (it.id == id && it.status != "paused" && current?.isActive == true) it.copy(status = "done", received = got, total = if (total > 0) total else got) else it }
-            }
-            worker.ensureActive()
-            _items.value.firstOrNull { it.id == id && it.status == "done" }?.let { done -> runCatching { fetchSubtitle(done) } }
+            if (total > 0 && got < total) throw IOException("connection closed")
         }
     }
 
@@ -189,7 +360,12 @@ object DownloadQueue {
                 }
                 val link = best.link
                 val srt = if (link != null) client.downloadLegacy(link) else client.download(best.fileId, user, pass)
-                val out = File(dir, "${File(item.path).nameWithoutExtension}_$language.srt").apply { writeText(srt) }
+                val base = item.path.substringBeforeLast('.')
+                val out = File("$base.$language.srt").apply { writeText(srt) }
+                // The same-name copy is what players load automatically.
+                File("$base.srt").writeText(srt)
+                scan(out.path)
+                scan("$base.srt")
                 update { list ->
                     list.map { if (it.id == id) it.copy(subtitles = (it.subtitles + out.path).distinct(), subNote = null) else it }
                 }
@@ -219,7 +395,9 @@ object DownloadQueue {
         val srt = list.asSequence().take(8).mapNotNull { r ->
             runCatching { r.link?.let { client.downloadLegacy(it) } ?: client.download(r.fileId, store.osUser, store.osPass) }.getOrNull()
         }.firstOrNull { OpenSubtitlesClient.isUsable(it) } ?: return
-        File(item.path.substringBeforeLast('.') + ".srt").writeText(srt)
+        val out = File(item.path.substringBeforeLast('.') + ".srt")
+        out.writeText(srt)
+        scan(out.path)
     }
 
     private fun fail(id: String, msg: String?) {

@@ -15,7 +15,7 @@ android {
         versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 2
         versionName = (project.findProperty("appVersionName") as String?) ?: "2.0.0"
 
-        // LibVLC ships native libraries for every CPU; TVs and boxes use these two.
+        // TVs and boxes use these two CPU types.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

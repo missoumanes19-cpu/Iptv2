@@ -8,6 +8,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application
         android:allowBackup="false"
+        android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:banner="@drawable/tv_banner"
@@ -35,6 +36,11 @@
             android:exported="false"
             android:screenOrientation="landscape"
             android:supportsPictureInPicture="true" />
+        <activity
+            android:name=".VlcPlayerActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|navigation"
+            android:exported="false"
+            android:screenOrientation="landscape" />
         <receiver
             android:name=".matches.MatchAlarmReceiver"
             android:exported="false" />
