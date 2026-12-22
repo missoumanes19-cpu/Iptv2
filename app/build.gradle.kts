@@ -39,7 +39,11 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // LibVLC and FFmpegKit both ship the C++ runtime; the APK can hold only one copy.
+        jniLibs.pickFirsts += "lib/*/libc++_shared.so"
+    }
     lint { abortOnError = false }
 }
 
