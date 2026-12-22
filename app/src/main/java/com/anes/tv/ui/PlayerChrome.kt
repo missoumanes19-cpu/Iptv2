@@ -1,5 +1,8 @@
 package com.anes.tv.ui
 
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
+
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -97,6 +100,7 @@ class ChromeActions(
     val onTranslateArabic: () -> Unit = {},
     val onSeekTo: (Float) -> Unit = {},
     val onLiveTranslate: () -> Unit = {},
+    val onRecord: () -> Unit = {},
     val onSubtitleStyle: () -> Unit = {},
 )
 
@@ -128,6 +132,20 @@ fun streamHdrLabel(f: Format?): String? {
         C.COLOR_TRANSFER_ST2084 -> "HDR10"
         C.COLOR_TRANSFER_HLG -> "HLG"
         else -> null
+    }
+}
+
+/** Red dot that starts recording; a red square stops it. */
+@Composable
+internal fun RecordDot(onClick: () -> Unit) {
+    val recording = com.anes.tv.features.Recorder.recording
+    androidx.compose.material3.IconButton(onClick = onClick) {
+        androidx.compose.material3.Icon(
+            if (recording) androidx.compose.material.icons.Icons.Default.Stop else androidx.compose.material.icons.Icons.Default.FiberManualRecord,
+            contentDescription = if (recording) "Stop recording" else "Record",
+            tint = Color.Red,
+            modifier = Modifier.size(28.dp),
+        )
     }
 }
 
@@ -187,6 +205,7 @@ private fun ImmersiveContent(d: ChromeData, a: ChromeActions, visible: Boolean) 
                 }
                 ChromeText(d.channelName, 22, bold = true)
                 Spacer(Modifier.weight(1f))
+                if (d.live) RecordDot(a.onRecord)
                 RoundButton("▭") { a.onUnavailable() }
                 Spacer(Modifier.width(12.dp))
                 RoundButton("🔒") { a.onUnavailable() }
@@ -289,6 +308,7 @@ private fun BottomBar(d: ChromeData, a: ChromeActions) {
                     Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color(0xFF8B5CF6)))
                 }
             }
+            if (d.live) RecordDot(a.onRecord)
             if (d.live) LiveBadge() else ChromeText("-" + fmt(d.durMs - d.posMs), 10)
         }
         Spacer(Modifier.height(10.dp))

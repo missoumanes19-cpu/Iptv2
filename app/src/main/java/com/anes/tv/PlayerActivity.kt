@@ -1285,15 +1285,9 @@ class PlayerActivity : ComponentActivity() {
                     }
                 }
 
-                val recording = com.anes.tv.features.Recorder.recording
-                if (current.kind == Kind.LIVE && (controls || recording)) {
-                    TextButton(
-                        { toggleRecording() },
-                        Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)
-                            .background(if (recording) Color(0xCCD32F2F) else Color(0xCC000000), RoundedCornerShape(24.dp)),
-                    ) {
-                        Text(if (recording) tr("■ إيقاف التسجيل", "■ Stop", "■ Arrêter") else tr("● تسجيل", "● Record", "● Enregistrer"), color = Color.White)
-                    }
+                // Small reminder while the controls are hidden.
+                if (!controls && com.anes.tv.features.Recorder.recording) {
+                    Box(Modifier.align(Alignment.TopEnd).padding(18.dp).background(Color.Red, RoundedCornerShape(50)).padding(6.dp))
                 }
 
                 tracksDialog?.let { type -> TrackDialog(type) }
@@ -1359,6 +1353,7 @@ class PlayerActivity : ComponentActivity() {
             onNext = { step(+1) },
             onPlayIndex = { if (store.controlStyle == "premium") { sideOpen = false; showControls() }; play(it) },
             onFavorite = { toggleFavorite() },
+            onRecord = { toggleRecording(); showControls() },
             onAudio = { tracksDialog = C.TRACK_TYPE_AUDIO },
             onSubtitles = { tracksDialog = C.TRACK_TYPE_TEXT },
             onAspect = { cycleAspect() },

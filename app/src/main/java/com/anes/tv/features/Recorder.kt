@@ -12,7 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSource
+import androidx.media3.common.MediaItem
 import androidx.media3.datasource.DataSpec
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -108,7 +113,38 @@ object Recorder {
         if (done.length() == 0L) done.delete()
         else {
             MediaScannerConnection.scanFile(app, arrayOf(done.path), null, null)
-            toast("✔ ${done.name}")
+            toMp4(app, done)
+        }
+    }
+
+    /** Recordings being rewritten as MP4 right now (paths of the MP4 files). */
+    var converting by mutableStateOf(emptySet<String>())
+        private set
+
+    /** Rewrites a recording as MP4 and removes the TS file. The TS file is kept if this fails. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun toMp4(context: Context, source: File, onDone: () -> Unit = {}) {
+        app = context.applicationContext
+        val target = File(source.path.removeSuffix(".ts") + ".mp4")
+        if (target.path in converting) return
+        converting = converting + target.path
+        fun finish(ok: Boolean) {
+            converting = converting - target.path
+            if (ok) source.delete() else target.delete()
+            MediaScannerConnection.scanFile(app, arrayOf(source.path, target.path), null, null)
+            toast(if (ok) "✔ ${target.name}" else "MP4 ✖ — ${source.name}")
+            onDone()
+        }
+        try {
+            Transformer.Builder(app)
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) = finish(true)
+                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) = finish(false)
+                })
+                .build()
+                .start(MediaItem.fromUri(Uri.fromFile(source)), target.path)
+        } catch (e: Exception) {
+            finish(false)
         }
     }
 

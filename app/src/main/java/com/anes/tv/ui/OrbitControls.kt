@@ -62,6 +62,7 @@ internal fun OrbitControls(d: ChromeData, a: ChromeActions) {
                 Text(d.channelName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 d.nowTitle?.let { Text(it, color = aqua, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            if (d.live) RecordDot(a.onRecord)
             if (d.live) Text(tr("مباشر", "LIVE", "DIRECT"), color = aqua, fontWeight = FontWeight.Bold)
             Text(d.clock, color = Color.White)
             Control(if (d.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("المفضلة", "Favorite", "Favori"), a.onFavorite)

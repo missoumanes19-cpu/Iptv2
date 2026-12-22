@@ -75,6 +75,7 @@ internal fun PremiumPlayer(d: ChromeData, a: ChromeActions) {
                     Text(d.channelName, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     d.nowTitle?.let { Text(it, color = champagne, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
+                if (d.live) RecordDot(a.onRecord)
                 if (wide && d.live) Text(tr("مباشر", "LIVE", "DIRECT"), color = champagne, fontWeight = FontWeight.Bold)
                 if (wide) Text(d.clock, color = Color.White)
                 KeyButton(if (d.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("المفضلة", "Favorite", "Favori"), a.onFavorite)

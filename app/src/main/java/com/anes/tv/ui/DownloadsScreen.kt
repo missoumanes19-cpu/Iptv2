@@ -1,6 +1,14 @@
 package com.anes.tv.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.LaunchedEffect
+import com.anes.tv.features.Recorder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,23 +67,34 @@ private val subtitleLanguages = listOf(
     "Español" to "es", "Italiano" to "it", "Português" to "pt", "Русский" to "ru", "فارسی" to "fa",
 )
 
-/** Downloads list: progress, pause, resume and delete. Playing offline is added in the next step. */
+/** Downloads and recordings: a side panel with storage and options, and the list next to it. */
 @Composable
 fun DownloadsScreen(onBack: () -> Unit) {
     val items by DownloadQueue.items.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
+    val ar = store.language == "ar"
+    fun t(a: String, e: String) = if (ar) a else e
     var pickFor by remember { mutableStateOf<DownloadItem?>(null) }
-    BackHandler { onBack() }
     var showRecordings by remember { mutableStateOf(false) }
-    if (showRecordings) RecordingsDialog { showRecordings = false }
+    var askDeleteAll by remember { mutableStateOf(false) }
+    var subLang by remember { mutableStateOf(store.downloadSubLang) }
+    var parts by remember { mutableStateOf(store.downloadParts) }
+
+    fun recordings() = Recorder.folder(ctx).listFiles { f -> f.name.endsWith(".mp4") || f.name.endsWith(".ts") }
+        ?.sortedByDescending { it.lastModified() }.orEmpty()
+    var files by remember { mutableStateOf(recordings()) }
+    val converting = Recorder.converting
+    LaunchedEffect(converting, showRecordings) { files = recordings() }
+
+    BackHandler { if (showRecordings) showRecordings = false else onBack() }
 
     pickFor?.let { d ->
         AlertDialog(
             onDismissRequest = { pickFor = null },
             title = { Text(stringResource(R.string.dl_pick_lang)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     subtitleLanguages.forEach { (label, code) ->
                         TextButton(onClick = {
                             DownloadQueue.attachSubtitle(d.id, code, store.osApiKey, store.osUser, store.osPass)
@@ -88,89 +107,135 @@ fun DownloadsScreen(onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { pickFor = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    if (askDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { askDeleteAll = false },
+            title = { Text(t("حذف كل التسجيلات؟", "Delete all recordings?")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    files.forEach { it.delete() }
+                    files = recordings()
+                    askDeleteAll = false
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton(onClick = { askDeleteAll = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) { AppIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
-            Spacer(Modifier.size(10.dp))
-            Text(stringResource(R.string.downloads_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { showRecordings = true }) {
-                Text(if (store.language == "ar") "⏺ التسجيلات" else "⏺ Recordings")
+            Text(
+                if (showRecordings) t("التسجيلات", "Recordings") else stringResource(R.string.downloads_title),
+                Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            )
+            if (showRecordings) {
+                Button(onClick = { askDeleteAll = true }, enabled = files.isNotEmpty()) { Text(t("حذف الكل", "Delete all")) }
+            } else {
+                Button(onClick = {
+                    // Queued ones first, so pausing the running one does not start the next.
+                    items.filter { it.status == "queued" }.forEach { DownloadQueue.pause(it.id) }
+                    items.filter { it.status == "downloading" }.forEach { DownloadQueue.pause(it.id) }
+                }) { Text(t("إيقاف الكل", "Pause all")) }
+                Button(onClick = {
+                    items.filter { it.status == "paused" || it.status == "error" }.forEach { DownloadQueue.resume(it.id) }
+                }) { Text(t("استئناف الكل", "Resume all")) }
             }
         }
-        Spacer(Modifier.size(8.dp))
-        val store = remember { Store(ctx) }
-        var subLang by remember { mutableStateOf(store.downloadSubLang) }
-        TextButton(onClick = {
-            subLang = nextSubLang(subLang)
-            store.downloadSubLang = subLang
-        }) { Text(stringResource(R.string.dl_sub_label, subLangName(subLang))) }
-        var parts by remember { mutableStateOf(store.downloadParts) }
-        val ar = store.language == "ar"
-        TextButton(onClick = {
-            parts = when (parts) { 1 -> 4; 4 -> 8; 8 -> 16; else -> 1 }
-            store.downloadParts = parts
-        }) { Text(if (ar) "أجزاء التحميل للملفات الجديدة: $parts" else "Connections for new downloads: $parts") }
-        Text(if (ar) "مكان الحفظ: Download/ANES TV" else "Saved in Download/ANES TV", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.size(8.dp))
 
-        if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.downloads_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                Modifier.width(210.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val disk = remember(items, files) { Recorder.folder(ctx).let { it.usableSpace to it.totalSpace } }
+                val used = if (disk.second > 0) 1f - disk.first.toFloat() / disk.second else 0f
+                Text(t("مساحة الهاتف", "Phone storage"), fontWeight = FontWeight.Bold)
+                LinearProgressIndicator(progress = used, modifier = Modifier.fillMaxWidth())
+                Text(t("المتاح: ", "Free: ") + fmtSize(disk.first), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SideButton(stringResource(R.string.downloads_title), !showRecordings) { showRecordings = false }
+                SideButton(t("التسجيلات", "Recordings"), showRecordings) { showRecordings = true }
+                SideButton(stringResource(R.string.dl_sub_label, subLangName(subLang)), false) {
+                    subLang = nextSubLang(subLang)
+                    store.downloadSubLang = subLang
+                }
+                SideButton(t("الاتصالات: $parts", "Connections: $parts"), false) {
+                    parts = when (parts) { 1 -> 4; 4 -> 8; 8 -> 16; else -> 1 }
+                    store.downloadParts = parts
+                }
+                Text("Download/ANES TV", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else {
-            MediaRail(items, key = { it.id }, width = 360.dp, spacing = 8.dp) { _, d ->
-                    DownloadRow(d, onPlay = { playDownload(ctx, d) }, onSubs = { pickFor = d })
+
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showRecordings) {
+                    if (files.isEmpty()) item { Text(t("لا توجد تسجيلات", "No recordings")) }
+                    items(files, key = { it.path }) { f ->
+                        RecordingRow(
+                            f, ar, busy = f.path in converting,
+                            onConvert = { Recorder.toMp4(ctx, f) { files = recordings() } },
+                            onDelete = { f.delete(); files = recordings() },
+                        )
+                    }
+                } else {
+                    if (items.isEmpty()) item { Text(stringResource(R.string.downloads_empty)) }
+                    items(items, key = { it.id }) { d ->
+                        DownloadRow(d, onPlay = { playDownload(ctx, d) }, onSubs = { pickFor = d })
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RecordingsDialog(onClose: () -> Unit) {
+private fun SideButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = if (selected) ButtonDefaults.buttonColors()
+        else ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) { Text(label, maxLines = 2) }
+}
+
+@Composable
+private fun RecordingRow(f: File, ar: Boolean, busy: Boolean, onConvert: () -> Unit, onDelete: () -> Unit) {
     val ctx = LocalContext.current
-    val ar = remember { Store(ctx).language == "ar" }
-    fun list() = com.anes.tv.features.Recorder.folder(ctx).listFiles { f -> f.name.endsWith(".ts") }
-        ?.sortedByDescending { it.lastModified() }.orEmpty()
-    var files by remember { mutableStateOf(list()) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(if (ar) "التسجيلات" else "Recordings") },
-        text = {
-            if (files.isEmpty()) Text(if (ar) "لا توجد تسجيلات" else "No recordings")
-            else androidx.compose.foundation.lazy.LazyColumn {
-                items(files, key = { it.path }) { f ->
-                    Column {
-                        Text("${f.nameWithoutExtension} • ${fmtSize(f.length())}", maxLines = 2)
-                        Row {
-                            TextButton(onClick = {
-                                onClose()
-                                val channel = Channel(id = f.path, name = f.nameWithoutExtension, group = "", logo = "",
-                                    url = Uri.fromFile(f).toString(), kind = Kind.VOD)
-                                startPlayback(ctx, listOf(channel), 0)
-                            }) { Text(if (ar) "تشغيل" else "Play") }
-                            TextButton(onClick = {
-                                f.delete()
-                                files = list()
-                            }) { Text(if (ar) "حذف" else "Delete") }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text(if (ar) "إغلاق" else "Close") } },
-    )
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(f.nameWithoutExtension, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (busy) (if (ar) "جارٍ التحويل إلى MP4…" else "Converting to MP4…")
+                else "${fmtSize(f.length())} • ${f.extension.uppercase(java.util.Locale.US)}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!busy) {
+            TextButton(onClick = {
+                val channel = Channel(id = f.path, name = f.nameWithoutExtension, group = "", logo = "",
+                    url = Uri.fromFile(f).toString(), kind = Kind.VOD)
+                startPlayback(ctx, listOf(channel), 0)
+            }) { Text(stringResource(R.string.play)) }
+            if (f.extension == "ts") TextButton(onClick = onConvert) { Text("MP4") }
+            TextButton(onClick = onDelete) { Text(stringResource(R.string.delete)) }
+        }
+    }
 }
 
 @Composable
 private fun DownloadRow(d: DownloadItem, onPlay: () -> Unit, onSubs: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (LocalUiStyle.current == "premium") slatePanel else if (LocalUiStyle.current == "horizon") deck else Color(0xFF1B1F2A)).padding(12.dp),
-    ) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp)) {
         Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
         Text(
             statusText(d), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -181,10 +246,7 @@ private fun DownloadRow(d: DownloadItem, onPlay: () -> Unit, onSubs: () -> Unit)
             LinearProgressIndicator(progress = d.progress, modifier = Modifier.fillMaxWidth())
         }
         if (d.subtitles.isNotEmpty()) {
-            Text(
-                stringResource(R.string.dl_subs_count, d.subtitles.size),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(stringResource(R.string.dl_subs_count, d.subtitles.size), style = MaterialTheme.typography.bodySmall)
         }
         d.subNote?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE5484D), maxLines = 2, overflow = TextOverflow.Ellipsis)
