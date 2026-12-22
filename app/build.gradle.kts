@@ -64,6 +64,8 @@ dependencies {
     implementation("org.videolan.android:libvlc-all:3.6.0")
     // LGPL-3.0 build only; deliberately do not use any *-gpl artifact.
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
+    // FFmpegKit calls this at runtime but does not pull it in.
+    implementation("com.arthenica:smart-exception-java:0.2.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
     val media3 = "1.5.0"
