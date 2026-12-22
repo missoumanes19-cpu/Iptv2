@@ -136,6 +136,8 @@ object RadioPlayer {
     private var exo: ExoPlayer? = null
     private val _now = MutableStateFlow<RadioStationItem?>(null)
     val now: StateFlow<RadioStationItem?> = _now.asStateFlow()
+    private val _playing = MutableStateFlow(false)
+    val playing: StateFlow<Boolean> = _playing.asStateFlow()
 
     fun play(context: Context, item: RadioStationItem) {
         val player = exo ?: ExoPlayer.Builder(context.applicationContext).build().also { exo = it }
@@ -143,10 +145,18 @@ object RadioPlayer {
         player.prepare()
         player.playWhenReady = true
         _now.value = item
+        _playing.value = true
+    }
+
+    fun togglePlayback() {
+        val player = exo ?: return
+        player.playWhenReady = !player.isPlaying
+        _playing.value = player.playWhenReady
     }
 
     fun stop() {
         exo?.stop()
         _now.value = null
+        _playing.value = false
     }
 }

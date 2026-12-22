@@ -59,7 +59,7 @@ private enum class FfTool(val labelRes: Int, val ext: String, val needsRange: Bo
 
 private const val MAX_LOG = 40_000
 
-/** FFmpeg tools (info, remux, audio, subtitle, cut, record). Needs an FFmpeg binary installed by the user. */
+/** FFmpeg tools (info, remux, audio, subtitle, cut, record). Uses the FFmpeg LGPL runtime bundled with the APK. */
 @Composable
 fun FfmpegToolsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -96,18 +96,26 @@ fun FfmpegToolsScreen(onBack: () -> Unit) {
         log = ""
         result = null
         scope.launch {
-            val code = withContext(Dispatchers.IO) {
-                FfmpegRunner(ctx).run(args) { line ->
-                    if (log.length < MAX_LOG) log += Privacy.stripUrls(line) + "\n"
+            try {
+                val outputLines = mutableListOf<String>()
+                val code = withContext(Dispatchers.IO) {
+                    FfmpegRunner(ctx).run(args) { line ->
+                        if (outputLines.sumOf { it.length } < MAX_LOG) outputLines += Privacy.stripUrls(line)
+                    }
                 }
+                log = outputLines.joinToString("\n").takeLast(MAX_LOG)
+                result = when {
+                    tool == FfTool.INFO -> null
+                    code == 0 -> out
+                    else -> null
+                }
+                if (code != 0) log += "\n(exit $code)"
+            } catch (e: Exception) {
+                log = e.message ?: "تعذر تشغيل FFmpeg"
+                result = null
+            } finally {
+                running = false
             }
-            running = false
-            result = when {
-                tool == FfTool.INFO -> null
-                code == 0 -> out
-                else -> null
-            }
-            if (code != 0) log += "\n(exit $code)"
         }
     }
 

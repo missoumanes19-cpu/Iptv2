@@ -1,6 +1,6 @@
 package com.anes.tv.features
 
-/** Argument builders for common FFmpeg jobs. Paths are passed as individual ProcessBuilder args. */
+/** Argument builders for common FFmpeg jobs. Paths are passed as individual FFmpegKit arguments. */
 object FfmpegCommands {
     fun probe(input: String) = listOf("-hide_banner", "-i", input)
     fun convert(input: String, output: String) = listOf("-y", "-i", input, "-c", "copy", output)

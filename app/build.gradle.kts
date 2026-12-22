@@ -10,13 +10,13 @@ android {
 
     defaultConfig {
         applicationId = "com.anes.tv"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 35
         versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 2
         versionName = (project.findProperty("appVersionName") as String?) ?: "2.0.0"
 
-        // TVs and boxes use these two CPU types.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // FFmpeg LGPL AAR currently publishes 64-bit Android ABIs.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     buildTypes {
@@ -58,6 +58,8 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.videolan.android:libvlc-all:3.6.0")
+    // LGPL-3.0 build only; deliberately do not use any *-gpl artifact.
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
     val media3 = "1.5.0"

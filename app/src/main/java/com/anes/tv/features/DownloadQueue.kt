@@ -1,6 +1,8 @@
 package com.anes.tv.features
 
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import android.media.MediaScannerConnection
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -102,6 +104,8 @@ object DownloadQueue {
         }
         if (additions.isNotEmpty()) {
             update { it + additions }
+            // A foreground service keeps this process alive when the user leaves ANES TV.
+            ContextCompat.startForegroundService(app, Intent(app, DownloadForegroundService::class.java))
             pump()
         }
         return additions.size

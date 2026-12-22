@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Stop
@@ -74,7 +76,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Radio: countries, places and stations (Radio Garden), favourites, a mini player and a small globe. */
+/** Radio: country and station discovery, favourites, and a premium now-playing dock. */
 @Composable
 fun RadioScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -83,6 +85,7 @@ fun RadioScreen(onBack: () -> Unit) {
     }
     val scope = rememberCoroutineScope()
     val now by RadioPlayer.now.collectAsStateWithLifecycle()
+    val isPlaying by RadioPlayer.playing.collectAsStateWithLifecycle()
 
     var places by remember { mutableStateOf<List<RadioPlace>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -189,15 +192,44 @@ fun RadioScreen(onBack: () -> Unit) {
 
         }
         now?.let { item ->
+            // Premium radio player dock: station artwork, live status and large remote-friendly controls.
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF2A1F4A)).padding(10.dp),
+                Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(22.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF35151D), Color(0xFF171B25), Color(0xFF202938))))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(item.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                AppIcon(Icons.Default.Pause, null, Modifier.size(22.dp).clickable { RadioPlayer.stop() })
+                Box(
+                    Modifier.size(76.dp).clip(RoundedCornerShape(18.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFFFF514B), Color(0xFF8B1E2D), Color(0xFF311A29)))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon(Icons.Default.GraphicEq, "Radio station artwork", Modifier.size(42.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (isPlaying) Color(0xFF35D39A) else Color(0xFFFFB74D)))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isPlaying) "مباشر الآن" else "متوقف مؤقتاً", color = if (isPlaying) Color(0xFF62DDB1) else Color(0xFFFFC16B),
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    }
+                    Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                    Text(item.subtitle.ifBlank { "بث مباشر • Radio Garden" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = Color(0xFFB8C0CE), style = MaterialTheme.typography.bodySmall)
+                }
+                Box(Modifier.size(54.dp).clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFFFF514B), Color(0xFFC62828))))
+                    .clickable { RadioPlayer.togglePlayback() }, contentAlignment = Alignment.Center) {
+                    AppIcon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (isPlaying) "Pause" else "Play", Modifier.size(30.dp))
+                }
                 Spacer(Modifier.width(12.dp))
-                AppIcon(Icons.Default.Stop, stringResource(R.string.radio_stop), Modifier.size(22.dp).clickable { RadioPlayer.stop() })
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x22FFFFFF))
+                    .clickable { RadioPlayer.stop() }, contentAlignment = Alignment.Center) {
+                    AppIcon(Icons.Default.Stop, stringResource(R.string.radio_stop), Modifier.size(23.dp))
+                }
             }
         }
     }
