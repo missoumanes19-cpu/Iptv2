@@ -61,6 +61,7 @@ internal fun PremiumMenu(server: String?, live: Tile, actions: List<Tile>, secti
                     Text("PREMIUM", color = champagne, letterSpacing = 2.sp, fontSize = 11.sp)
                 }
                 Text(server.orEmpty(), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(.72f))
+                WeatherChip()
                 if (wide && resume != null) PremiumTile(resume, Modifier.weight(1.4f).height(52.dp))
                 actions.forEach { PremiumTile(it, Modifier.size(48.dp), iconOnly = true) }
             }

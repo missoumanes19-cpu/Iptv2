@@ -140,13 +140,19 @@ object RadioPlayer {
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
 
     fun play(context: Context, item: RadioStationItem) {
-        val player = exo ?: ExoPlayer.Builder(context.applicationContext).build().also { exo = it }
+        val player = exo ?: ExoPlayer.Builder(context.applicationContext).build().also { exo = it; it.volume = volume }
         player.setMediaItem(MediaItem.fromUri(RadioGarden.streamUrl(item.id)))
         player.prepare()
         player.playWhenReady = true
         _now.value = item
         _playing.value = true
     }
+
+    var volume: Float = 1f
+        set(value) {
+            field = value
+            exo?.volume = value
+        }
 
     fun togglePlayback() {
         val player = exo ?: return

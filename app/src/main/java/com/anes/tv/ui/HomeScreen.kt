@@ -254,6 +254,8 @@ private fun HomeMenu(
                     Image(painterResource(R.drawable.logo), null, Modifier.size(40.dp))
                     Spacer(Modifier.width(10.dp))
                 }
+                WeatherChip()
+                Spacer(Modifier.width(8.dp))
                 HeaderIcon(Icons.Outlined.Search, stringResource(R.string.action_search), onSearch)
                 Spacer(Modifier.width(8.dp))
                 HeaderIcon(Icons.Outlined.StarBorder, stringResource(R.string.tab_favorites)) { onFavLists() }

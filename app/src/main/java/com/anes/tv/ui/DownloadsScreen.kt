@@ -81,7 +81,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
     var subLang by remember { mutableStateOf(store.downloadSubLang) }
     var parts by remember { mutableStateOf(store.downloadParts) }
 
-    fun recordings() = Recorder.folder(ctx).listFiles { f -> f.name.endsWith(".mp4") || f.name.endsWith(".ts") }
+    fun recordings() = Recorder.folder(ctx).listFiles { f -> f.name.endsWith(".mp4") || f.name.endsWith(".ts") || f.name.endsWith(".mp3") }
         ?.sortedByDescending { it.lastModified() }.orEmpty()
     var files by remember { mutableStateOf(recordings()) }
     val converting = Recorder.converting

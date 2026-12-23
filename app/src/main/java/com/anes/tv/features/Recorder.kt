@@ -54,7 +54,7 @@ object Recorder {
         return File(context.getExternalFilesDir(null) ?: context.filesDir, "Recordings").apply { mkdirs() }
     }
 
-    fun toggle(context: Context, url: String, name: String, userAgent: String, canTap: Boolean, arabic: Boolean) {
+    fun toggle(context: Context, url: String, name: String, userAgent: String, canTap: Boolean, arabic: Boolean, audio: Boolean = false) {
         app = context.applicationContext
         if (recording) {
             stop()
@@ -63,7 +63,7 @@ object Recorder {
         if (!url.startsWith("http", true)) return
         val safe = name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").trim().take(60).ifEmpty { "record" }
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
-        val target = File(folder(app), "${safe}_$stamp.ts")
+        val target = File(folder(app), "${safe}_$stamp.${if (audio) "mp3" else "ts"}")
         val hls = url.contains(".m3u8", true)
         try {
             synchronized(this) {
@@ -113,7 +113,7 @@ object Recorder {
         if (done.length() == 0L) done.delete()
         else {
             MediaScannerConnection.scanFile(app, arrayOf(done.path), null, null)
-            toMp4(app, done)
+            if (done.extension == "ts") toMp4(app, done) else toast("✔ ${done.name}")
         }
     }
 
