@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -47,6 +48,7 @@ import com.anes.tv.data.Store
 import com.anes.tv.data.buildHttpClient
 import com.anes.tv.features.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
@@ -56,6 +58,14 @@ private val page = Color(0xFF0B111C)
 private val panel = Color(0xFF141B29)
 private val line = Color(0xFF2A3446)
 private val red = Color(0xFFFF3B36)
+
+/** Countries listed first in the side bar. */
+private val featured = listOf("United Kingdom", "Canada", "United States", "Algeria", "France", "Saudi Arabia", "Germany")
+
+private fun arabicName(country: String): String = arabCountries[country]
+    ?: Locale.getISOCountries().firstOrNull { Locale("", it).getDisplayCountry(Locale.ENGLISH).equals(country, true) }
+        ?.let { Locale("", it).getDisplayCountry(Locale("ar")) }
+    ?: country
 
 private fun flag(country: String): String {
     val code = Locale.getISOCountries().firstOrNull { Locale("", it).getDisplayCountry(Locale.ENGLISH).equals(country, true) }
@@ -83,8 +93,9 @@ fun RadioScreen(onBack: () -> Unit) {
     var favs by remember { mutableStateOf(api.favorites()) }
     var filter by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(place == null) }
+    var picking by remember { mutableStateOf(false) }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var found by remember { mutableStateOf<List<RadioStationItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -112,53 +123,105 @@ fun RadioScreen(onBack: () -> Unit) {
         }
     }
 
-    val shown = when (filter) {
+    fun open(p: RadioPlace) {
+        place = p
+        filter = "all"
+        query = ""
+        prefs.edit().putString("last_id", p.id).putString("last_title", p.title).putString("last_country", p.country).apply()
+    }
+    /** A country opens on its city with the most stations. */
+    fun openCountry(name: String) {
+        places.filter { it.country == name }.maxByOrNull { it.size }?.let { open(it) }
+    }
+    LaunchedEffect(places) { if (place == null && places.isNotEmpty()) openCountry("Algeria") }
+
+    // Three letters or more also search every station in the directory.
+    LaunchedEffect(query) {
+        found = emptyList()
+        if (query.trim().length < 3) return@LaunchedEffect
+        delay(500)
+        runCatching { withContext(Dispatchers.IO) { api.search(query.trim()) } }.onSuccess { found = it }
+    }
+
+    val source = when (filter) {
         "fav" -> favs
         "am" -> stations.filter { Regex("\\bAM\\b", RegexOption.IGNORE_CASE).containsMatchIn(it.title) }
         "fm" -> stations.filter { Regex("\\bFM\\b|\\d{2,3}\\.\\d", RegexOption.IGNORE_CASE).containsMatchIn(it.title) }
         else -> stations
-    }.filter { query.isBlank() || it.title.contains(query, true) }
+    }
+    // A query that names no station here (a country name, say) leaves the list as it is.
+    val shown = if (query.isBlank()) source
+    else (source.filter { it.title.contains(query.trim(), true) } + found).distinctBy { it.id }.ifEmpty { source }
 
-    if (picking) PlacePicker(places, ar, onClose = { picking = false }) { p ->
-        place = p
-        filter = "all"
-        picking = false
-        prefs.edit().putString("last_id", p.id).putString("last_title", p.title).putString("last_country", p.country).apply()
+    val countries = remember(places) {
+        places.map { it.country }.distinct().sortedWith(
+            compareBy({ featured.indexOf(it).let { i -> if (i < 0) featured.size else i } }, { !arabCountries.containsKey(it) }, { it }),
+        )
     }
 
+    if (picking) PlacePicker(places, ar, onClose = { picking = false }) { open(it); picking = false }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxSize().background(page).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            NowPanel(ar, place?.title.orEmpty(), Modifier.weight(.36f).fillMaxHeight())
-            Column(Modifier.weight(.64f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val country = place?.country.orEmpty()
+        Row(Modifier.fillMaxSize().background(page).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NowPanel(ar, place?.title.orEmpty(), Modifier.weight(.29f).fillMaxHeight())
+            Column(Modifier.weight(.49f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RoundButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), 40, onClick = onBack)
-                    val country = place?.country.orEmpty()
-                    Text(flag(country), fontSize = 26.sp)
+                    Text("🌎 ${flag(country)}", fontSize = 20.sp)
                     Text(
-                        t("راديو ${arabCountries[country] ?: country}", "$country Radio"), Modifier.weight(1f),
-                        color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        "Countries & Stations • راديو العالم", Modifier.weight(1f),
+                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Button(
-                        onClick = { picking = true }, shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = panel, contentColor = Color.White),
-                    ) { Text("${place?.title ?: t("اختر المدينة", "Choose city")} ▾", maxLines = 1) }
-                    RoundButton(Icons.Default.Refresh, t("تحديث", "Refresh"), 40) { reload++ }
+                    RoundButton(Icons.Default.Refresh, t("تحديث", "Refresh"), 36) { reload++ }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("fav" to t("⭐ المفضلة", "⭐ Favorites"), "all" to t("الكل", "All"), "am" to "AM", "fm" to "FM").forEach { (id, label) ->
-                        Chip(label, filter == id) { filter = id }
-                    }
-                    Chip("🔍", searching) { searching = !searching; if (!searching) query = "" }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip(t("⭐ المفضلة", "⭐ Favorites"), filter == "fav") { filter = "fav"; query = "" }
+                    Chip(t("الكل", "All"), filter == "all") { filter = "all"; query = "" }
+                    Chip(t("البلدان", "Countries"), false) { picking = true }
+                    Chip("AM", filter == "am") { filter = "am" }
+                    Chip("FM", filter == "fm") { filter = "fm" }
+                    Chip("🔍", query.isNotEmpty()) { searchFocus.requestFocus() }
                 }
-                if (searching) OutlinedTextField(
-                    query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text(t("اسم المحطة", "Station name")) },
+                Text(
+                    "Stations • المحطات  (${place?.title.orEmpty()} / $country) ▾",
+                    Modifier.fillMaxWidth().clickable { picking = true }.padding(vertical = 4.dp),
+                    color = Color(0xFFC5CEDB), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 when {
                     loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = red) }
                     error != null && filter != "fav" -> Text(error!!, color = red)
                     shown.isEmpty() -> Text(stringResource(R.string.radio_empty), color = Color(0xFF9AA6B8))
                     else -> StationGrid(shown, favs.map { it.id }.toSet(), place?.title.orEmpty()) { api.toggleFavorite(it); favs = api.favorites() }
+                }
+            }
+            Column(Modifier.weight(.22f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    query, { query = it }, Modifier.fillMaxWidth().focusRequester(searchFocus), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    placeholder = { Text(t("بلد أو محطة", "Country or station"), fontSize = 13.sp) },
+                    trailingIcon = { Icon(Icons.Default.Search, null) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = red, unfocusedBorderColor = line),
+                )
+                Text("Countries • البلدان", color = Color.White, fontWeight = FontWeight.Bold)
+                val listed = countries.filter { query.isBlank() || it.contains(query.trim(), true) || arabicName(it).contains(query.trim()) }
+                    .ifEmpty { countries }
+                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(listed, key = { it }) { name ->
+                        val selected = name == country
+                        val shape = RoundedCornerShape(12.dp)
+                        Row(
+                            Modifier.fillMaxWidth().clip(shape).background(if (selected) panel else Color.Transparent)
+                                .border(1.dp, if (selected) line else Color.Transparent, shape)
+                                .clickable { openCountry(name) }.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(flag(name), fontSize = 24.sp)
+                            Column {
+                                Text(name, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(arabicName(name), color = Color(0xFF9AA6B8), fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -180,14 +243,15 @@ private fun StationGrid(list: List<RadioStationItem>, favs: Set<String>, city: S
                         if (!active) Recorder.stop()
                         RadioPlayer.play(ctx, s)
                     }.padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Logo(s, 56, CircleShape)
+                Logo(s, 44, CircleShape)
                 Column(Modifier.weight(1f)) {
                     Text(s.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(s.subtitle.ifBlank { city }, color = Color(0xFF9AA6B8), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                RoundButton(if (s.id in favs) Icons.Default.Star else Icons.Default.StarBorder, "Favorite", 40,
+                if (active) Icon(Icons.Default.GraphicEq, null, Modifier.size(16.dp), tint = Color.White)
+                RoundButton(if (s.id in favs) Icons.Default.Star else Icons.Default.StarBorder, "Favorite", 32,
                     tint = if (s.id in favs) Color(0xFFF5B301) else Color(0xFF9AA6B8)) { toggleFavorite(s) }
             }
         }

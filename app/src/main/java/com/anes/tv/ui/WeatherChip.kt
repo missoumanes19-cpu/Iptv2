@@ -96,6 +96,17 @@ internal fun WeatherChip() {
         }
     }
 
+    var time by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val format = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+        while (true) {
+            format.timeZone = java.util.TimeZone.getDefault()
+            time = format.format(java.util.Date())
+            delay(5_000)
+        }
+    }
+    Text(time, color = Color.White, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+
     TvCard({ choosing = true }, Modifier.height(46.dp).widthIn(max = 190.dp), shape = RoundedCornerShape(23.dp)) {
         Row(
             Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
