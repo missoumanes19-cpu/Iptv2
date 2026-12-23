@@ -130,7 +130,6 @@ fun HomeScreen(
     onSearch: () -> Unit = {},
     onDownloads: () -> Unit = {},
     onDiagnostics: () -> Unit = {},
-    onFfmpeg: () -> Unit = {},
     onRadio: () -> Unit = {},
     onFavLists: () -> Unit = {},
 ) {
@@ -152,7 +151,7 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize().background(if (LocalUiStyle.current == "horizon") SolidColor(night) else Brush.verticalGradient(palette.homeGrad))) {
         if (section == HomeSection.MENU) {
-            HomeMenu(vm, go, onServers, onSettings, onExit, onPlay, onSearch, onDownloads, onDiagnostics, onFfmpeg, onRadio, onFavLists)
+            HomeMenu(vm, go, onServers, onSettings, onExit, onPlay, onSearch, onDownloads, onDiagnostics, onRadio, onFavLists)
         } else {
             HomeBrowser(
                 vm = vm, section = section, category = category, query = query, onSettings = onSettings,
@@ -187,7 +186,6 @@ private fun HomeMenu(
     onSearch: () -> Unit,
     onDownloads: () -> Unit,
     onDiagnostics: () -> Unit,
-    onFfmpeg: () -> Unit,
     onRadio: () -> Unit,
     onFavLists: () -> Unit,
 ) {
@@ -208,7 +206,6 @@ private fun HomeMenu(
     val search = Tile(Icons.Outlined.Search, stringResource(R.string.action_search), flat = true, onClick = onSearch)
     val downloads = Tile(Icons.Outlined.FileDownload, stringResource(R.string.tile_downloads), flat = true, hue = 330, onClick = onDownloads)
     val diagnostics = Tile(Icons.Outlined.MonitorHeart, stringResource(R.string.tile_diagnostics), flat = true, onClick = onDiagnostics)
-    val ffmpeg = Tile(Icons.Default.Build, stringResource(R.string.tile_ffmpeg), flat = true, onClick = onFfmpeg)
     val radio = Tile(Icons.Outlined.Radio, stringResource(R.string.tile_radio), flat = true, onClick = onRadio)
     val settings = Tile(Icons.Outlined.Settings, stringResource(R.string.action_settings), flat = true, hue = 50, onClick = onSettings)
     val reloadLabel = when (ctx.resources.configuration.locale.language) {
@@ -225,9 +222,9 @@ private fun HomeMenu(
                 onPlay(listOf(channel), 0)
             }
         }
-        val shortcuts = listOf(search, settings)
+        val shortcuts = listOf(search)
         val destinations = listOf(movies, series, radio, favorites)
-        val tools = listOf(server, downloads, reload, diagnostics, ffmpeg, exit)
+        val tools = listOf(server, downloads, reload, diagnostics, settings, exit)
         if (LocalUiStyle.current == "premium") PremiumMenu(active?.name, live, shortcuts, destinations, resume, tools)
         else HorizonMenu(active?.name, live, shortcuts, destinations, resume, tools)
         return
@@ -257,8 +254,6 @@ private fun HomeMenu(
                     Image(painterResource(R.drawable.logo), null, Modifier.size(40.dp))
                     Spacer(Modifier.width(10.dp))
                 }
-                HeaderIcon(Icons.Outlined.Build, ffmpeg.label, ffmpeg.onClick)
-                Spacer(Modifier.width(8.dp))
                 HeaderIcon(Icons.Outlined.Search, stringResource(R.string.action_search), onSearch)
                 Spacer(Modifier.width(8.dp))
                 HeaderIcon(Icons.Outlined.StarBorder, stringResource(R.string.tab_favorites)) { onFavLists() }

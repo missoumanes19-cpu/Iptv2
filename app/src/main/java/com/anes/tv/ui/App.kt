@@ -23,7 +23,7 @@ import com.anes.tv.data.Kind
 import com.anes.tv.matches.MatchScheduleScreen
 import com.anes.tv.startPlayback
 
-enum class Dest { HOME, SERVERS, SETTINGS, SERIES, FEATURES, SEARCH, DOWNLOADS, DIAGNOSTICS, FFMPEG, RADIO, MATCHES, CATEGORIES }
+enum class Dest { HOME, SERVERS, SETTINGS, SERIES, FEATURES, SEARCH, DOWNLOADS, DIAGNOSTICS, RADIO, MATCHES, CATEGORIES }
 
 @Composable
 fun AnesApp(vm: MainViewModel) {
@@ -75,7 +75,6 @@ fun AnesApp(vm: MainViewModel) {
                     onSearch = { push(Dest.SEARCH) },
                     onDownloads = { push(Dest.DOWNLOADS) },
                     onDiagnostics = { push(Dest.DIAGNOSTICS) },
-                    onFfmpeg = { push(Dest.FFMPEG) },
                     onRadio = { push(Dest.RADIO) },
                     onFavLists = { push(Dest.CATEGORIES) },
                 )
@@ -85,7 +84,7 @@ fun AnesApp(vm: MainViewModel) {
                     onConnected = { while (stack.size > 1) pop() },
                     onFeatures = { push(Dest.FEATURES) },
                 )
-                Dest.SETTINGS -> SettingsScreen(vm, onBack = { pop() }, onFeatures = { push(Dest.FEATURES) }, onFfmpeg = { push(Dest.FFMPEG) })
+                Dest.SETTINGS -> SettingsScreen(vm, onBack = { pop() }, onFeatures = { push(Dest.FEATURES) })
                 Dest.FEATURES -> FeatureCenterScreen(onBack = { pop() })
                 Dest.SEARCH -> SearchScreen(
                     vm,
@@ -97,7 +96,6 @@ fun AnesApp(vm: MainViewModel) {
                 )
                 Dest.DOWNLOADS -> DownloadsScreen(onBack = { pop() })
                 Dest.DIAGNOSTICS -> DiagnosticsScreen(vm, onBack = { pop() })
-                Dest.FFMPEG -> FfmpegToolsScreen(onBack = { pop() })
                 Dest.RADIO -> RadioScreen(onBack = { pop() })
                 Dest.MATCHES -> MatchScheduleScreen(onBack = { pop() })
                 Dest.CATEGORIES -> CategoriesScreen(

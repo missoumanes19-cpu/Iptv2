@@ -244,16 +244,16 @@ private fun PaletteGrid(selectedId: String, ar: Boolean, onPick: (String) -> Uni
 }
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit = {}) {
+fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit) {
     // A large system font size made the settings text oversized on TV; keep the designed size.
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
-        SettingsScreenContent(vm, onBack, onFeatures, onFfmpeg)
+        SettingsScreenContent(vm, onBack, onFeatures)
     }
 }
 
 @Composable
-private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit, onFfmpeg: () -> Unit) {
+private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatures: () -> Unit) {
     val store = vm.repo.store
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -459,7 +459,6 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 autoUpdate = it; store.autoUpdate = it
             }
             LinkRow(Icons.Default.Lock, t("الرقابة الأبوية", "Parental controls"), onFeatures)
-            LinkRow(Icons.Default.Build, t("أدوات FFmpeg", "FFmpeg tools"), onFfmpeg)
             LinkRow(Icons.Default.VisibilityOff, t("إخفاء تصنيفات", "Hide categories")) {
                 vm.message.value = t("هذه الميزة غير متاحة بعد", "This feature is not available yet")
             }

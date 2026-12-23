@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.anes.tv.features.DownloadQueue
-import com.anes.tv.features.FfmpegRunner
 import com.anes.tv.features.ParentalGate
 import com.anes.tv.features.RadioService
 import com.anes.tv.features.SecureBackup
@@ -128,10 +127,6 @@ fun FeatureCenterScreen(onBack: () -> Unit) {
                     PrimaryButton("فحص التحديث") { scope.launch { updateText = try { withContext(Dispatchers.IO) { UpdateService().latest()?.let { "${it.tag} — ${it.title}\n${it.downloadUrl}" } ?: "لا يوجد إصدار منشور" } } catch (e: Exception) { e.message ?: "فشل الفحص" }; status = updateText } }
                     if (updateText.isNotBlank()) Text(updateText, style = MaterialTheme.typography.bodySmall)
                 }
-            }
-            item {
-                val ffmpeg = remember { FfmpegRunner(ctx).isAvailable }
-                FeatureCard("أدوات FFmpeg", if (ffmpeg) "تم العثور على محرك FFmpeg محلي." else "غير مثبت حالياً. يلزم إضافة نسخة Android مرخصة؛ لم يتم تضمين ملف تنفيذي وهمي أو غير مرخص.") { Text(if (ffmpeg) "المحرك متاح عبر طبقة التشغيل" else "حالة المحرك: غير متاح", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             item { Text("الحالة: $status", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
         }

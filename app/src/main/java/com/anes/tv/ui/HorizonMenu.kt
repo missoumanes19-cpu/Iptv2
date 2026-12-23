@@ -59,7 +59,7 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
                     }
                 }
             }
-            val icons = listOf(Icons.Outlined.Storage, Icons.Outlined.FileDownload, Icons.Outlined.Sync, Icons.Outlined.MonitorHeart, Icons.Outlined.Handyman, Icons.Outlined.PowerSettingsNew)
+            val icons = listOf(Icons.Outlined.Storage, Icons.Outlined.FileDownload, Icons.Outlined.Sync, Icons.Outlined.MonitorHeart, Icons.Outlined.Settings, Icons.Outlined.PowerSettingsNew)
             val columns = if (available < 720.dp) 3 else 6
             tools.chunked(columns).forEachIndexed { r, group ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
