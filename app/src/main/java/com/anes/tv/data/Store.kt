@@ -174,18 +174,45 @@ class Store(context: Context) {
         sp.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
     }
 
-    // ---- profiles ----
-    fun profiles(): List<Profile> = readObjects("profiles").mapNotNull { Profile.fromJson(it) }
+    // ---- physically separated profile inventories ----
+    private fun profileBucket(type: ProfileType) = "profiles_${type.name.lowercase()}"
+    fun onlineProfiles(): List<Profile> = readObjects("profiles_online").mapNotNull { Profile.fromJson(it) }
 
-    fun saveProfile(p: Profile) {
-        val list = profiles().filter { it.key != p.key }.toMutableList()
+    /** Legacy profiles are read for migration; new profiles are written to a type-specific bucket. */
+    fun profiles(): List<Profile> {
+        val all = ArrayList<Profile>()
+        all += readObjects("profiles").mapNotNull { Profile.fromJson(it) }
+        ProfileType.values().forEach { type -> all += readObjects(profileBucket(type)).mapNotNull { Profile.fromJson(it) } }
+        all += onlineProfiles()
+        return all.distinctBy { it.key }.take(MAX_PROFILES)
+    }
+
+    fun saveProfile(p: Profile, online: Boolean = false) {
+        val bucket = if (online) "profiles_online" else profileBucket(p.type)
+        val list = readObjects(bucket).mapNotNull { Profile.fromJson(it) }.filter { it.key != p.key }.toMutableList()
         list.add(0, p)
-        writeObjects("profiles", list.take(MAX_PROFILES).map { it.toJson() })
+        writeObjects(bucket, list.take(MAX_PROFILES).map { it.toJson() })
     }
 
     fun deleteProfile(p: Profile) {
-        writeObjects("profiles", profiles().filter { it.key != p.key }.map { it.toJson() })
+        listOf("profiles", "profiles_online", *ProfileType.values().map { profileBucket(it) }.toTypedArray()).forEach { bucket ->
+            val remaining = readObjects(bucket).mapNotNull { Profile.fromJson(it) }.filter { it.key != p.key }
+            writeObjects(bucket, remaining.map { it.toJson() })
+        }
         if (activeKey == p.key) activeKey = null
+    }
+
+    // ---- per-profile inventory snapshots ----
+    fun recordInventory(profile: Profile, kind: Kind, count: Int, updatedAt: Long = System.currentTimeMillis()) {
+        val key = "inventory_${sha1(profile.key)}_${kind.name.lowercase()}"
+        putJson(key, JSONObject().put("count", count).put("updatedAt", updatedAt).toString())
+    }
+
+    fun inventorySummary(profile: Profile): String {
+        fun count(kind: Kind): Int = try {
+            JSONObject(getJson("inventory_${sha1(profile.key)}_${kind.name.lowercase()}") ?: "{}").optInt("count", 0)
+        } catch (_: Exception) { 0 }
+        return "قنوات ${count(Kind.LIVE)} • أفلام ${count(Kind.VOD)} • مسلسلات ${count(Kind.SERIES)}"
     }
 
     // ---- favorites ----

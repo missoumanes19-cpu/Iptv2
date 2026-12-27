@@ -95,6 +95,8 @@ fun RadioScreen(onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var picking by remember { mutableStateOf(false) }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var browsing by remember { mutableStateOf<String?>(null) }
+    var state by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<List<RadioStationItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -129,7 +131,7 @@ fun RadioScreen(onBack: () -> Unit) {
         query = ""
         prefs.edit().putString("last_id", p.id).putString("last_title", p.title).putString("last_country", p.country).apply()
     }
-    /** A country opens on its city with the most stations. */
+    /** A country's largest city, used only for the very first visit. */
     fun openCountry(name: String) {
         places.filter { it.country == name }.maxByOrNull { it.size }?.let { open(it) }
     }
@@ -202,28 +204,61 @@ fun RadioScreen(onBack: () -> Unit) {
                     trailingIcon = { Icon(Icons.Default.Search, null) },
                     colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = red, unfocusedBorderColor = line),
                 )
-                Text("Countries • البلدان", color = Color.White, fontWeight = FontWeight.Bold)
-                val listed = countries.filter { query.isBlank() || it.contains(query.trim(), true) || arabicName(it).contains(query.trim()) }
-                    .ifEmpty { countries }
-                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(listed, key = { it }) { name ->
-                        val selected = name == country
-                        val shape = RoundedCornerShape(12.dp)
-                        Row(
-                            Modifier.fillMaxWidth().clip(shape).background(if (selected) panel else Color.Transparent)
-                                .border(1.dp, if (selected) line else Color.Transparent, shape)
-                                .clickable { openCountry(name) }.padding(horizontal = 8.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(flag(name), fontSize = 24.sp)
-                            Column {
-                                Text(name, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(arabicName(name), color = Color(0xFF9AA6B8), fontSize = 11.sp, maxLines = 1)
+                val selectedCountry = browsing
+                if (selectedCountry == null) {
+                    Text("Countries • البلدان", color = Color.White, fontWeight = FontWeight.Bold)
+                    val listed = countries.filter { query.isBlank() || it.contains(query.trim(), true) || arabicName(it).contains(query.trim()) }
+                        .ifEmpty { countries }
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        items(listed, key = { it }) { name ->
+                            SideRow(flag(name), name, arabicName(name), name == country) { browsing = name; state = null; query = "" }
+                        }
+                    }
+                } else {
+                    val cities = places.filter { it.country == selectedCountry }.sortedBy { it.title }
+                    // Titles such as "Windsor ON" carry a state code: list the states first.
+                    val states = cities.mapNotNull { stateOf(it.title) }.distinct().sorted()
+                    val byState = states.isNotEmpty() && cities.count { stateOf(it.title) != null } * 2 > cities.size
+                    val chosen = state
+                    Button(
+                        onClick = { if (chosen != null) state = null else browsing = null; query = "" },
+                        colors = ButtonDefaults.buttonColors(containerColor = panel, contentColor = Color.White),
+                    ) { Text("← ${flag(selectedCountry)} ${chosen ?: arabicName(selectedCountry)}", maxLines = 1) }
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (byState && chosen == null) {
+                            val listed = (states + "…").filter { query.isBlank() || it.contains(query.trim(), true) }
+                            items(listed, key = { it }) { code ->
+                                val count = cities.count { (stateOf(it.title) ?: "…") == code }
+                                if (count > 0) SideRow("📍", code, t("$count مدينة", "$count cities"), false) { state = code; query = "" }
+                            }
+                        } else {
+                            val inState = if (chosen == null) cities else cities.filter { (stateOf(it.title) ?: "…") == chosen }
+                            items(inState.filter { query.isBlank() || it.title.contains(query.trim(), true) }, key = { it.id }) { p ->
+                                SideRow("📍", p.title, t("${p.size} محطة", "${p.size} stations"), p.id == place?.id) { open(p) }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+private fun stateOf(title: String): String? = Regex("[ ,]([A-Z]{2,3})$").find(title.trim())?.groupValues?.get(1)
+
+@Composable
+private fun SideRow(icon: String, title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(if (selected) panel else Color.Transparent)
+            .border(1.dp, if (selected) line else Color.Transparent, shape)
+            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(icon, fontSize = 22.sp)
+        Column {
+            Text(title, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = Color(0xFF9AA6B8), fontSize = 11.sp, maxLines = 1)
         }
     }
 }

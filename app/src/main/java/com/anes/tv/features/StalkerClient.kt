@@ -114,6 +114,36 @@ class StalkerClient(portal: String, macAddress: String) {
         return out
     }
 
+    /** VOD and series lists are provider-dependent; unsupported endpoints return an empty list. */
+    fun loadVod(kind: String): List<JSONObject> {
+        require(kind == "vod" || kind == "series")
+        val all = ArrayList<JSONObject>()
+        var page = 1
+        while (page <= 200) {
+            val rows = runCatching {
+                rows(call(mapOf("type" to kind, "action" to "get_ordered_list", "category" to "*", "movie_id" to "",
+                    "season_id" to "", "p" to page.toString(), "JsHttpRequest" to "1-xml")))
+            }.getOrDefault(emptyList())
+            if (rows.isEmpty()) break
+            all.addAll(rows)
+            if (rows.size < 50) break
+            page++
+        }
+        return all.distinctBy { it.optString("id").ifBlank { it.optString("series_id") } }
+    }
+
+    fun loadSeriesEpisodes(seriesId: String): List<JSONObject> {
+        val attempts = listOf(
+            mapOf("type" to "series", "action" to "get_ordered_list", "movie_id" to seriesId, "series_id" to seriesId, "season_id" to "*", "JsHttpRequest" to "1-xml"),
+            mapOf("type" to "series", "action" to "get_series_info", "movie_id" to seriesId, "series_id" to seriesId, "JsHttpRequest" to "1-xml"),
+        )
+        for (params in attempts) {
+            val result = runCatching { rows(call(params)) }.getOrDefault(emptyList())
+            if (result.isNotEmpty()) return result
+        }
+        return emptyList()
+    }
+
     /** Portal root, used to complete relative logo paths. */
     fun root(): String {
         val url = typed.toHttpUrlOrNull() ?: return typed
@@ -121,10 +151,10 @@ class StalkerClient(portal: String, macAddress: String) {
     }
 
     /** Returns the real stream URL for a channel command. The link is short-lived: ask for it when playing. */
-    fun createLink(command: String): String {
+    fun createLink(command: String, mediaType: String = "itv", series: Boolean = false): String {
         val fallback = stripCommand(command).takeIf { it.startsWith("http", ignoreCase = true) }
         val url = try {
-            val obj = call(mapOf("type" to "itv", "action" to "create_link", "cmd" to command, "series" to "",
+            val obj = call(mapOf("type" to mediaType, "action" to "create_link", "cmd" to command, "series" to if (series) "1" else "",
                 "forced_storage" to "undefined", "disable_ad" to "0", "download" to "0", "JsHttpRequest" to "1-xml"))
             stripCommand(obj.optJSONObject("js")?.optString("cmd").orEmpty())
         } catch (e: IOException) {
@@ -192,12 +222,19 @@ object StalkerLinks {
     private val clients = ConcurrentHashMap<String, StalkerClient>()
 
     fun isPending(url: String) = url.startsWith(PREFIX)
-    fun wrap(command: String) = PREFIX + command
+    fun wrap(command: String, mediaType: String = "itv", series: Boolean = false) =
+        PREFIX + mediaType + ":" + (if (series) "1:" else "0:") + command
 
     fun client(portal: String, mac: String): StalkerClient =
         clients.getOrPut("${portal.trim().trimEnd('/')}|${mac.trim().uppercase()}") { StalkerClient(portal, mac) }
 
-    /** Blocking: call from a background dispatcher. */
-    fun resolve(profile: Profile, pendingUrl: String): String =
-        client(profile.url, profile.mac).createLink(pendingUrl.removePrefix(PREFIX))
+    /** Resolve short-lived live/VOD/episode links only when playback starts. */
+    fun resolve(profile: Profile, pendingUrl: String): String {
+        val payload = pendingUrl.removePrefix(PREFIX)
+        val parts = payload.split(":", limit = 3)
+        val mediaType = parts.getOrNull(0)?.takeIf { it in setOf("itv", "vod", "series") } ?: "itv"
+        val isSeries = parts.getOrNull(1) == "1"
+        val command = if (parts.size == 3) parts[2] else payload
+        return client(profile.url, profile.mac).createLink(command, mediaType, isSeries)
+    }
 }

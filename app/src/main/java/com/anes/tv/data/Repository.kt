@@ -12,15 +12,23 @@ import java.io.File
 class Repository(context: Context, val store: Store) {
     private val app = context.applicationContext
     val client = buildHttpClient(store)
-    val cache = DiskCache(File(app.cacheDir, "http"))
-    val xtream = XtreamApi(client, cache)
+    private val cacheRoot get() = File(app.cacheDir, "sources").also { it.mkdirs() }
+    private val profileCaches = java.util.concurrent.ConcurrentHashMap<String, DiskCache>()
+    private fun cacheFor(profile: Profile) = profileCaches.getOrPut(sha1(profile.key)) {
+        DiskCache(File(cacheRoot, sha1(profile.key)))
+    }
+    private val verifyCache = DiskCache(File(app.cacheDir, "verify"))
+    val xtream = XtreamApi(client, verifyCache)
+    private val xtreamApis = java.util.concurrent.ConcurrentHashMap<String, XtreamApi>()
+    private fun xtreamFor(profile: Profile) = xtreamApis.getOrPut(sha1(profile.key)) { XtreamApi(client, cacheFor(profile)) }
 
     /** True when a list was shown from an older saved copy because its server could not be reached. */
     @Volatile var servedStale = false
     fun takeStale(): Boolean {
-        val v = servedStale || xtream.servedStale
+        val v = servedStale || xtream.servedStale || xtreamApis.values.any { it.servedStale }
         servedStale = false
         xtream.servedStale = false
+        xtreamApis.values.forEach { it.servedStale = false }
         return v
     }
 
@@ -32,20 +40,21 @@ class Repository(context: Context, val store: Store) {
     }
 
     suspend fun load(profile: Profile, kind: Kind, force: Boolean, onProgress: ((Int) -> Unit)? = null): List<Channel> = when (profile.type) {
-        ProfileType.XTREAM -> xtream.streams(
+        ProfileType.XTREAM -> xtreamFor(profile).streams(
             profile.host, profile.user, profile.pass, kind,
             liveExt = store.liveFormat.takeIf { it == "m3u8" } ?: "ts",
             uncategorized = app.getString(R.string.uncategorized),
             force = force,
             onProgress = onProgress,
         )
-        ProfileType.M3U_URL -> if (kind == Kind.SERIES) emptyList() else m3uFromUrl(profile.url, force, onProgress).ofKind(kind)
+        ProfileType.M3U_URL -> if (kind == Kind.SERIES) emptyList() else m3uFromUrl(profile, force, onProgress).ofKind(kind)
         ProfileType.M3U_FILE -> if (kind == Kind.SERIES) emptyList() else m3uFromFile(profile).ofKind(kind)
-        ProfileType.STALKER -> if (kind == Kind.LIVE) stalkerChannels(profile) else emptyList()
+        ProfileType.STALKER -> stalkerContent(profile, kind, force, onProgress)
     }
 
     suspend fun episodes(profile: Profile, seriesId: String, onProgress: ((Int) -> Unit)? = null): List<Channel> =
-        xtream.episodes(profile.host, profile.user, profile.pass, seriesId,
+        if (profile.type == ProfileType.STALKER) stalkerEpisodes(profile, seriesId, onProgress)
+        else xtreamFor(profile).episodes(profile.host, profile.user, profile.pass, seriesId,
             seasonLabel = { app.getString(R.string.season_fmt, it) }, onProgress = onProgress)
 
 
@@ -58,32 +67,86 @@ class Repository(context: Context, val store: Store) {
         throw UserError(R.string.err_no_channels)
     }
 
-    private suspend fun stalkerChannels(profile: Profile): List<Channel> = withContext(Dispatchers.IO) {
+    private suspend fun stalkerContent(profile: Profile, kind: Kind, force: Boolean, onProgress: ((Int) -> Unit)?): List<Channel> = withContext(Dispatchers.IO) {
+        val disk = cacheFor(profile)
+        val cacheKey = "stalker:${profile.key}:${kind.name}"
+        val cached = if (force) null else disk.get(cacheKey)
+        if (cached != null) {
+            onProgress?.invoke(100)
+            val array = org.json.JSONArray(cached)
+            return@withContext (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let { Channel.fromJson(it) } }
+        }
         val client = StalkerLinks.client(profile.url, profile.mac)
-        val genres = runCatching { client.loadGenres() }.getOrDefault(emptyMap())
-        val rows = client.loadChannels()
+        onProgress?.invoke(5)
+        val rows = try {
+            when (kind) {
+                Kind.LIVE -> client.loadChannels()
+                Kind.VOD -> client.loadVod("vod")
+                Kind.SERIES -> client.loadVod("series")
+            }
+        } catch (e: Exception) {
+            val stale = disk.getStale(cacheKey) ?: throw e
+            onProgress?.invoke(100)
+            val array = org.json.JSONArray(stale)
+            return@withContext (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let { Channel.fromJson(it) } }
+        }
+        onProgress?.invoke(85)
         val root = client.root()
         val channels = rows.mapNotNull { row ->
-            val id = row.optString("id").ifBlank { row.optString("ch_id") }
+            val id = row.optString("id").ifBlank { row.optString("ch_id") }.ifBlank { row.optString("series_id") }
             val name = row.optString("name").ifBlank { row.optString("title") }
-            val cmd = row.optString("cmd")
-            if (id.isBlank() || name.isBlank() || cmd.isBlank()) return@mapNotNull null
-            var logo = row.optString("logo").ifBlank { row.optString("screenshot_uri") }
+            val cmd = row.optString("cmd").ifBlank { row.optString("stream_url") }
+            if (id.isBlank() || name.isBlank() || (kind != Kind.SERIES && cmd.isBlank())) return@mapNotNull null
+            var logo = row.optString("logo").ifBlank { row.optString("screenshot_uri") }.ifBlank { row.optString("cover") }
             if (logo.startsWith("/")) logo = root + logo
-            val group = row.optString("tv_genre_title").ifBlank { row.optString("genre_title") }
-                .ifBlank { genres[row.optString("tv_genre_id")].orEmpty() }
-                .ifBlank { app.getString(R.string.uncategorized) }
-            // The playable link is requested when the channel is opened (see StalkerLinks).
-            Channel(id, name, group, logo, StalkerLinks.wrap(cmd),
-                epgId = row.optString("xmltv_id").ifBlank { null }, kind = Kind.LIVE)
+            val group = row.optString("genre_title").ifBlank { row.optString("category_name") }
+                .ifBlank { row.optString("tv_genre_title") }.ifBlank { app.getString(R.string.uncategorized) }
+            val type = if (kind == Kind.LIVE) "itv" else "vod"
+            Channel(id, name, group, logo, if (kind == Kind.SERIES) "" else StalkerLinks.wrap(cmd, type),
+                epgId = row.optString("xmltv_id").ifBlank { null }, kind = kind)
         }
-        if (channels.isEmpty()) throw IllegalStateException("لم يعرض Portal قنوات قابلة للتشغيل؛ قد يتطلب مزودك معرّف جهاز أو جلسة إضافية")
+        onProgress?.invoke(100)
+        if (channels.isEmpty() && kind == Kind.LIVE) throw IllegalStateException("لم يعرض Portal قنوات قابلة للتشغيل")
+        val json = org.json.JSONArray()
+        channels.forEach { json.put(it.toJson()) }
+        disk.put(cacheKey, json.toString())
         channels
     }
 
-    private suspend fun m3uFromUrl(url: String, force: Boolean, onProgress: ((Int) -> Unit)? = null): List<Channel> {
-        val http = url.toHttpUrlOrNull() ?: throw UserError(R.string.err_host_invalid)
-        val key = http.toString()
+    private suspend fun stalkerEpisodes(profile: Profile, seriesId: String, onProgress: ((Int) -> Unit)?): List<Channel> = withContext(Dispatchers.IO) {
+        val disk = cacheFor(profile)
+        val cacheKey = "stalker:${profile.key}:episodes:$seriesId"
+        disk.get(cacheKey)?.let { cached ->
+            onProgress?.invoke(100)
+            val array = org.json.JSONArray(cached)
+            return@withContext (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let { Channel.fromJson(it) } }
+        }
+        val client = StalkerLinks.client(profile.url, profile.mac)
+        onProgress?.invoke(10)
+        val rows = client.loadSeriesEpisodes(seriesId)
+        val root = client.root()
+        val result = rows.mapNotNull { row ->
+            val id = row.optString("id").ifBlank { row.optString("episode_id") }
+            val name = row.optString("name").ifBlank { row.optString("title") }
+            val cmd = row.optString("cmd").ifBlank { row.optString("stream_url") }
+            if (name.isBlank() || cmd.isBlank()) return@mapNotNull null
+            var logo = row.optString("screenshot_uri").ifBlank { row.optString("logo") }
+            if (logo.startsWith("/")) logo = root + logo
+            Channel(id.ifBlank { "$seriesId-${name.hashCode()}" }, name,
+                row.optString("season_name").ifBlank { row.optString("season" ) }, logo,
+                StalkerLinks.wrap(cmd, "vod", true), kind = Kind.VOD)
+        }
+        onProgress?.invoke(100)
+        val json = org.json.JSONArray()
+        result.forEach { json.put(it.toJson()) }
+        disk.put(cacheKey, json.toString())
+        result
+    }
+
+    private suspend fun m3uFromUrl(profile: Profile, force: Boolean, onProgress: ((Int) -> Unit)? = null): List<Channel> {
+        val http = profile.url.toHttpUrlOrNull() ?: throw UserError(R.string.err_host_invalid)
+        val cache = cacheFor(profile)
+        val key = "m3u:${profile.key}:${http}"
         val cached = if (force) null else cache.get(key)
         if (cached != null) onProgress?.invoke(100)
         var fresh = cached == null
@@ -129,5 +192,10 @@ class Repository(context: Context, val store: Store) {
         store.deleteProfile(p)
     }
 
-    fun clearCache() = cache.clear()
+    fun clearCache() {
+        cacheRoot.listFiles()?.forEach { it.deleteRecursively() }
+        verifyCache.clear()
+        profileCaches.clear()
+        xtreamApis.clear()
+    }
 }

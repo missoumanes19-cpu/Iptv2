@@ -73,7 +73,7 @@ import com.anes.tv.data.ProfileType
 import com.anes.tv.data.Store
 
 /** Pages inside the servers screen; [SrvPage.HOME] is the source picker. */
-private enum class SrvPage { HOME, XTREAM, M3U, STALKER, ONLINE, SAVED }
+private enum class SrvPage { HOME, XTREAM, M3U, STALKER, ONLINE, SAVED_XTREAM, SAVED_M3U, SAVED_STALKER }
 
 private val LightBlue = Color(0xFFA5C8FF)
 private val CardBlue = Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF1E40AF)))
@@ -104,7 +104,7 @@ fun ServersScreen(
         SrvPage.M3U -> stringResource(R.string.add_m3u_url)
         SrvPage.STALKER -> "Stalker Portal"
         SrvPage.ONLINE -> stringResource(R.string.card_online)
-        SrvPage.SAVED -> stringResource(R.string.saved_servers_title)
+        SrvPage.SAVED_XTREAM, SrvPage.SAVED_M3U, SrvPage.SAVED_STALKER -> stringResource(R.string.saved_servers_title)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -122,21 +122,26 @@ fun ServersScreen(
                     onStalker = { go(SrvPage.STALKER) },
                     onOnline = { go(SrvPage.ONLINE) },
                 )
-                SrvPage.XTREAM -> XtreamPage(vm, busy, profiles.size, onConnected) { go(SrvPage.SAVED) }
-                SrvPage.M3U -> M3uPage(vm, busy, onConnected)
-                SrvPage.STALKER -> StalkerPage(vm, busy, onConnected)
+                SrvPage.XTREAM -> XtreamPage(vm, busy, profiles.count { it.type == ProfileType.XTREAM && vm.onlineProfiles().none { online -> online.key == it.key } }, onConnected) { go(SrvPage.SAVED_XTREAM) }
+                SrvPage.M3U -> M3uPage(vm, busy, onConnected, profiles.count { it.type == ProfileType.M3U_URL || it.type == ProfileType.M3U_FILE }) { go(SrvPage.SAVED_M3U) }
+                SrvPage.STALKER -> StalkerPage(vm, busy, onConnected, profiles.count { it.type == ProfileType.STALKER }) { go(SrvPage.SAVED_STALKER) }
                 SrvPage.ONLINE -> OnlinePage(
                     vm = vm,
-                    profiles = profiles,
-                    active = active,
+                    profiles = vm.onlineProfiles(),
+                    active = active?.takeIf { candidate -> vm.onlineProfiles().any { it.key == candidate.key } },
                     busy = busy,
                     onAddRaw = { rawDialog = true },
                 )
-                SrvPage.SAVED -> SavedPage(
-                    profiles = profiles,
+                SrvPage.SAVED_XTREAM, SrvPage.SAVED_M3U, SrvPage.SAVED_STALKER -> SavedPage(
+                    profiles = when (page) {
+                        SrvPage.SAVED_XTREAM -> profiles.filter { it.type == ProfileType.XTREAM && vm.onlineProfiles().none { online -> online.key == it.key } }
+                        SrvPage.SAVED_M3U -> profiles.filter { it.type == ProfileType.M3U_URL || it.type == ProfileType.M3U_FILE }
+                        else -> profiles.filter { it.type == ProfileType.STALKER }
+                    },
                     activeKey = active?.key,
                     onPick = { p -> vm.activate(p); onConnected() },
                     onDelete = { toDelete = it },
+                    onRefresh = { vm.refreshInventory(it) },
                 )
             }
         }
@@ -277,7 +282,7 @@ private fun XtreamPage(
 // ---------------- Stalker / MAG ----------------
 
 @Composable
-private fun StalkerPage(vm: MainViewModel, busy: Boolean, onConnected: () -> Unit) {
+private fun StalkerPage(vm: MainViewModel, busy: Boolean, onConnected: () -> Unit, savedCount: Int, onSavedList: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var portal by remember { mutableStateOf("") }
     var mac by remember { mutableStateOf("") }
@@ -290,12 +295,17 @@ private fun StalkerPage(vm: MainViewModel, busy: Boolean, onConnected: () -> Uni
     WideButton(stringResource(R.string.connect_load), Icons.Default.Link, filled = true, enabled = !busy) {
         vm.addStalker(name, portal, mac, onConnected)
     }
+    TextButton(onClick = onSavedList, modifier = Modifier.fillMaxWidth()) {
+        AppIcon(Icons.Default.Dns, null, tint = LightBlue)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.saved_servers_fmt, savedCount), color = LightBlue)
+    }
 }
 
 // ---------------- M3U ----------------
 
 @Composable
-private fun M3uPage(vm: MainViewModel, busy: Boolean, onConnected: () -> Unit) {
+private fun M3uPage(vm: MainViewModel, busy: Boolean, onConnected: () -> Unit, savedCount: Int, onSavedList: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -311,6 +321,11 @@ private fun M3uPage(vm: MainViewModel, busy: Boolean, onConnected: () -> Unit) {
     }
     WideButton(stringResource(R.string.m3u_pick_file), Icons.Default.FolderOpen, filled = false, enabled = !busy) {
         pickFile.launch(arrayOf("*/*"))
+    }
+    TextButton(onClick = onSavedList, modifier = Modifier.fillMaxWidth()) {
+        AppIcon(Icons.Default.Dns, null, tint = LightBlue)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.saved_servers_fmt, savedCount), color = LightBlue)
     }
 }
 
@@ -398,6 +413,7 @@ private fun SavedPage(
     activeKey: String?,
     onPick: (Profile) -> Unit,
     onDelete: (Profile) -> Unit,
+    onRefresh: (Profile) -> Unit,
 ) {
     if (profiles.isEmpty()) {
         Text(stringResource(R.string.servers_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -406,13 +422,13 @@ private fun SavedPage(
     if (LocalUiStyle.current != "classic") {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             profiles.forEach { p ->
-                Column(Modifier.width(310.dp)) { ProfileRow(p, isActive = p.key == activeKey, onClick = { onPick(p) }, onDelete = { onDelete(p) }) }
+                Column(Modifier.width(310.dp)) { ProfileRow(p, isActive = p.key == activeKey, onClick = { onPick(p) }, onDelete = { onDelete(p) }, onRefresh = { onRefresh(p) }) }
             }
         }
         return
     }
     profiles.forEach { p ->
-        ProfileRow(p, isActive = p.key == activeKey, onClick = { onPick(p) }, onDelete = { onDelete(p) })
+        ProfileRow(p, isActive = p.key == activeKey, onClick = { onPick(p) }, onDelete = { onDelete(p) }, onRefresh = { onRefresh(p) })
     }
 }
 
@@ -492,7 +508,7 @@ private fun WideButton(
 }
 
 @Composable
-private fun ProfileRow(p: Profile, isActive: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun ProfileRow(p: Profile, isActive: Boolean, onClick: () -> Unit, onDelete: () -> Unit, onRefresh: () -> Unit) {
     val hideDetails = Store(LocalContext.current).serverType == "github"
     TvCard(onClick, Modifier.fillMaxWidth(), onLongClick = onDelete, selected = isActive) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -507,9 +523,15 @@ private fun ProfileRow(p: Profile, isActive: Boolean, onClick: () -> Unit, onDel
                     ProfileType.STALKER -> "Stalker • ${p.mac}"
                 }
                 Text(kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(Store(LocalContext.current).inventorySummary(p), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1)
             }
             if (isActive) Text(stringResource(R.string.badge_active), color = Accent, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.width(8.dp))
+            TvCard(onRefresh, shape = CircleShape) {
+                AppIcon(Icons.Default.Refresh, "تحديث المخزون", Modifier.padding(8.dp).size(20.dp))
+            }
+            Spacer(Modifier.width(4.dp))
             TvCard(onDelete, shape = CircleShape) {
                 AppIcon(Icons.Default.Delete, stringResource(R.string.delete), Modifier.padding(8.dp).size(20.dp))
             }

@@ -250,7 +250,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             onlineProfiles().filter { it.key !in newKeys && it.key != active.value?.key }.forEach { store.deleteProfile(it) }
             store.putJson(ONLINE_KEYS, org.json.JSONArray(newKeys.toList()).toString())
         }
-        parsed.profiles.forEach { store.saveProfile(it) }
+        parsed.profiles.forEach { store.saveProfile(it, online = source == "online") }
         profiles.value = store.profiles()
         if (active.value == null) {
             val first = parsed.profiles.firstOrNull()
@@ -261,14 +261,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Servers that came from the built-in online list (in saved order). */
-    private fun onlineProfiles(): List<Profile> {
+    fun onlineProfiles(): List<Profile> {
         val keys = try {
             val a = org.json.JSONArray(store.getJson(ONLINE_KEYS) ?: "[]")
             (0 until a.length()).map { a.optString(it) }.toSet()
         } catch (e: org.json.JSONException) {
             emptySet()
         }
-        return store.profiles().filter { it.key in keys }
+        val isolated = store.onlineProfiles()
+        val legacy = store.profiles().filter { it.key in keys }
+        return (isolated + legacy).distinctBy { it.key }
     }
 
     /** The active online server failed: switch to the next online server instead of leaving an empty screen. */
@@ -322,6 +324,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (active.value?.key == p.key) sections.update { map -> map + (kind to (map[kind] ?: Section()).copy(progress = percent)) }
                 }
                 if (active.value?.key == p.key) {
+                    store.recordInventory(p, kind, items.size)
                     sections.update { it + (kind to Section(loaded = true, items = items, progress = 100)) }
                     if (kind == Kind.LIVE) failedOnline.clear()
                     if (repo.takeStale()) {
@@ -398,6 +401,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val safe = if (style == "classic" || style == "premium") style else "horizon"
         store.uiStyle = safe
         uiStyle.value = safe
+    }
+
+    /** Refresh all three inventories for one selected profile without touching other profiles. */
+    fun refreshInventory(profile: Profile) {
+        activate(profile)
+        Kind.values().filter { it != Kind.LIVE }.forEach { load(it, force = true) }
+        load(Kind.LIVE, force = true)
     }
 
     /** Re-download everything that was loaded (or at least the live list), bypassing the cache. */
