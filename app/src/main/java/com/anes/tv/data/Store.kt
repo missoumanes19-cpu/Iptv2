@@ -139,6 +139,15 @@ class Store(context: Context) {
         }
         set(v) { sp.edit().putString(controlKey, v).apply() }
 
+    var autoFrameRate: Boolean
+        get() = sp.getBoolean("auto_frame_rate", false)
+        set(v) { sp.edit().putBoolean("auto_frame_rate", v).apply() }
+
+    /** off | vivid | cinema */
+    var pictureMode: String
+        get() = sp.getString("picture_mode", "off") ?: "off"
+        set(v) { sp.edit().putString("picture_mode", v).apply() }
+
     var cacheMb: Int
         get() = sp.getInt("cache_mb", 64)
         set(v) { sp.edit().putInt("cache_mb", v).apply() }

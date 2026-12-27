@@ -31,6 +31,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -227,12 +228,16 @@ class PlayerActivity : ComponentActivity() {
             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
         val dataSources = OkHttpDataSource.Factory(client).setUserAgent(store.userAgent)
-        val ongoing = LiveTransfer.take(intent.getLongExtra(LiveTransfer.EXTRA, 0L), current)
+        val taken = LiveTransfer.take(intent.getLongExtra(LiveTransfer.EXTRA, 0L), current)
+        // Picture effects must be set before prepare(), so the preview's prepared player cannot be reused.
+        val effects = com.anes.tv.features.PictureTuning.effects(store.pictureMode)
+        val ongoing = if (effects.isEmpty()) taken else { taken?.release(); null }
         fromPreview = ongoing != null
         player = ongoing ?: ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
             .setLoadControl(playerLoadControl(store))
             .setMediaSourceFactory(DefaultMediaSourceFactory(com.anes.tv.features.RecordingDataSource.Factory(DefaultDataSource.Factory(this, dataSources))))
             .build()
+        if (effects.isNotEmpty()) player.setVideoEffects(effects)
         player.addListener(playerListener)
 
         com.anes.tv.ui.UiScale.load(store)
@@ -348,6 +353,9 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onTracksChanged(t: Tracks) { tracks = t }
+        override fun onRenderedFirstFrame() {
+            if (store.autoFrameRate) com.anes.tv.features.PictureTuning.matchFrameRate(window, player.videoFormat?.frameRate ?: 0f)
+        }
         override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
             renderLive(cueGroup.cues)
         }
@@ -1254,8 +1262,32 @@ class PlayerActivity : ComponentActivity() {
                 )
 
                 // Tap layer: toggles the overlay on touch devices.
+                // Swiping up or down sets brightness (left side) or volume (right side), with no visible buttons.
+                var swipe by remember { mutableStateOf<Pair<Boolean, Float>?>(null) } // isVolume to level
                 Box(
                     Modifier.fillMaxSize().pointerInput(Unit) {
+                        var side = 0 // -1 brightness, 1 volume, 0 middle (ignored)
+                        var level = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { o ->
+                                side = when {
+                                    o.x < size.width * .35f -> -1
+                                    o.x > size.width * .65f -> 1
+                                    else -> 0
+                                }
+                                level = if (side == 1) currentVolume() else brightness
+                            },
+                            onDragEnd = { swipe = null },
+                            onDragCancel = { swipe = null },
+                        ) { change, dy ->
+                            if (side != 0) {
+                                change.consume()
+                                level = (level - dy / (size.height * .7f)).coerceIn(0f, 1f)
+                                if (side == 1) applyVolume(level) else applyBrightness(level.coerceAtLeast(.02f))
+                                swipe = (side == 1) to level
+                            }
+                        }
+                    }.pointerInput(Unit) {
                         detectTapGestures(
                             onTap = { if (controls) hideControls() else showControls() },
                             onDoubleTap = { o -> seekBy(if (o.x < size.width / 2f) -10_000L else 10_000L) },
@@ -1265,6 +1297,14 @@ class PlayerActivity : ComponentActivity() {
 
                 if (buffering && error == null) {
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
+                }
+
+                swipe?.let { (isVolume, level) ->
+                    Text(
+                        (if (isVolume) "🔊 " else "☀ ") + "${(level * 100).roundToInt()}%", color = Color.White,
+                        modifier = Modifier.align(Alignment.Center)
+                            .background(Color(0x66000000), RoundedCornerShape(16.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
                 }
 
                 AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {

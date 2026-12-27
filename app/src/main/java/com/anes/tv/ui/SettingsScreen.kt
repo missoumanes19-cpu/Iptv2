@@ -376,6 +376,18 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 ),
                 aspect,
             ) { aspect = it; store.aspect = it }
+            var matchRate by remember { mutableStateOf(store.autoFrameRate) }
+            ToggleRow(t("مطابقة معدل الإطارات", "Match frame rate"),
+                t("قد تسودّ الشاشة لحظة عند التبديل", "The screen may go black briefly while switching"), matchRate) {
+                store.autoFrameRate = it
+                matchRate = it
+            }
+            var picture by remember { mutableStateOf(store.pictureMode) }
+            Label(t("تحسين الصورة (أوقفه لمحتوى HDR)", "Picture enhancement (turn off for HDR)"))
+            Chips(listOf("off" to t("إيقاف", "Off"), "vivid" to t("حيوي", "Vivid"), "cinema" to t("سينمائي", "Cinema")), picture) {
+                picture = it
+                store.pictureMode = it
+            }
             Label(t("نمط لوحة التحكم", "Control panel style"))
             Chips(
                 listOf("guide" to t("دليل القنوات", "Guide"), "premium" to t("بريميوم", "Premium"), "orbit" to t("أفق", "Horizon"), "glass" to t("زجاجي", "Glass"), "classic" to t("كلاسيكي", "Classic"), "minimal" to t("بسيط", "Minimal"), "immersive" to t("غامر", "Immersive")),
