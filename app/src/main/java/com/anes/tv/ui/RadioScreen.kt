@@ -254,6 +254,7 @@ private fun stateOf(title: String): String? = Regex("[ ,]([A-Z]{2,3})$").find(ti
 @Composable
 private fun SideRow(icon: String, title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
+    val panelColor = if (LocalUiStyle.current == "cinema") cinemaPanel else panel
     Row(
         Modifier.fillMaxWidth().clip(shape).background(if (selected) panelColor else Color.Transparent)
             .border(1.dp, if (selected) (if (LocalUiStyle.current == "cinema") cinemaRed else line) else Color.Transparent, shape)
@@ -361,13 +362,14 @@ private fun Wave(playing: Boolean, modifier: Modifier) {
     val phase by rememberInfiniteTransition(label = "wave").animateFloat(
         0f, 6.2832f, infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart), label = "phase",
     )
+    val waveAccent = if (LocalUiStyle.current == "cinema") cinemaRed else red
     Canvas(modifier) {
         val bars = 40
         val step = size.width / bars
         for (i in 0 until bars) {
             val h = size.height * if (playing) .2f + .75f * abs(sin(i * .7f + phase) * sin(i * .23f)) else .15f
             val x = step * (i + .5f)
-            drawLine(if (i == bars / 2) (if (LocalUiStyle.current == "cinema") cinemaRed else red) else Color(0xFF66758C), Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2),
+            drawLine(if (i == bars / 2) waveAccent else Color(0xFF66758C), Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2),
                 strokeWidth = step * .4f, cap = StrokeCap.Round)
         }
     }

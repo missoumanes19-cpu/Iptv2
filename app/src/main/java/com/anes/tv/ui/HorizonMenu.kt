@@ -76,6 +76,7 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
 
 @Composable
 private fun Shortcut(tile: Tile, icon: ImageVector, modifier: Modifier, iconOnly: Boolean = false) {
+    val menuAccent = if (LocalUiStyle.current == "cinema") cinemaRed else aqua
     TvCard(tile.onClick, modifier, shape = RoundedCornerShape(26.dp)) {
         Row(Modifier.align(Alignment.Center).padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AppIcon(icon, if (iconOnly) tile.label else null, Modifier.size(18.dp), tint = menuAccent)
