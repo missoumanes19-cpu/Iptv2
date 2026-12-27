@@ -31,7 +31,7 @@ fun LanguageScreen(onPick: (String) -> Unit) {
     val languages = listOf("ar" to "العربية", "en" to "English", "fr" to "Français")
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(if (LocalUiStyle.current == "premium") listOf(ink, slatePanel) else if (LocalUiStyle.current == "horizon") listOf(night, deck) else listOf(Color(0xFF150F2E), Color(0xFF2F1F66))))
+            .background(Brush.verticalGradient(if (LocalUiStyle.current == "cinema") listOf(cinemaBg, Color(0xFF351014)) else if (LocalUiStyle.current == "premium") listOf(ink, slatePanel) else if (LocalUiStyle.current == "horizon") listOf(night, deck) else listOf(Color(0xFF150F2E), Color(0xFF2F1F66))))
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -41,7 +41,7 @@ fun LanguageScreen(onPick: (String) -> Unit) {
         Text(
             "اختر لغة التطبيق  •  Choose your language  •  Choisissez la langue",
             style = MaterialTheme.typography.bodyLarge,
-            color = Color(0xFFD0C8E8),
+            color = if (LocalUiStyle.current == "cinema") Color.White else Color(0xFFD0C8E8),
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(32.dp))

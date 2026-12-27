@@ -132,19 +132,22 @@ fun HomeScreen(
     onDiagnostics: () -> Unit = {},
     onRadio: () -> Unit = {},
     onFavLists: () -> Unit = {},
+    /** Set by the guide style, whose side rail replaces the main menu and the top tabs. */
+    forced: HomeSection? = null,
 ) {
     val palette = LocalPalette.current
-    var section by rememberSaveable { mutableStateOf(HomeSection.MENU) }
-    var category by rememberSaveable { mutableStateOf(CAT_ALL) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var menuSection by rememberSaveable { mutableStateOf(HomeSection.MENU) }
+    val section = forced ?: menuSection
+    var category by rememberSaveable(forced) { mutableStateOf(CAT_ALL) }
+    var query by rememberSaveable(forced) { mutableStateOf("") }
     val active by vm.active.collectAsStateWithLifecycle()
 
-    BackHandler(enabled = section != HomeSection.MENU) { section = HomeSection.MENU }
+    BackHandler(enabled = forced == null && section != HomeSection.MENU) { menuSection = HomeSection.MENU }
 
     LaunchedEffect(section, active) { section.kind()?.let { vm.load(it) } }
 
     val go: (HomeSection, String) -> Unit = { s, c ->
-        section = s
+        menuSection = s
         category = c
         query = ""
     }
@@ -225,7 +228,7 @@ private fun HomeMenu(
         val shortcuts = listOf(search)
         val destinations = listOf(movies, series, radio, favorites)
         val tools = listOf(server, downloads, reload, diagnostics, settings, exit)
-        if (LocalUiStyle.current == "premium") PremiumMenu(active?.name, live, shortcuts, destinations, resume, tools)
+        if (LocalUiStyle.current == "premium" || LocalUiStyle.current == "cinema") PremiumMenu(active?.name, live, shortcuts, destinations, resume, tools)
         else HorizonMenu(active?.name, live, shortcuts, destinations, resume, tools)
         return
     }
@@ -381,7 +384,7 @@ private fun HomeBrowser(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 640.dp
-        if (section == HomeSection.LIVE && vm.repo.store.silverLive && hasServer && sec != null && sec.items.isNotEmpty()) {
+        if (section == HomeSection.LIVE && vm.repo.store.silverLive && LocalUiStyle.current != "guide" && hasServer && sec != null && sec.items.isNotEmpty()) {
             Column(Modifier.fillMaxSize().background(silverCanvas).padding(horizontal = 12.dp)) {
                 SilverHeader(query, onQuery, onSettings, onSection)
                 Panes(vm, section, sec.items, favorites, history, category, onCategory, query, wide, onOpenSeries, onPlay, silver = true)
@@ -389,7 +392,9 @@ private fun HomeBrowser(
             return@BoxWithConstraints
         }
         Column(Modifier.fillMaxSize()) {
-            if (LocalUiStyle.current != "classic") {
+            if (LocalUiStyle.current == "guide") {
+                // The side rail replaces the tabs.
+            } else if (LocalUiStyle.current != "classic") {
                 androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) {
                     Box(Modifier.padding(8.dp)) { TopTabs(section, onSection, query, onQuery, wide) }
                 }
@@ -427,7 +432,7 @@ private fun HomeBrowser(
 @Composable
 private fun TopTabs(section: HomeSection, onSection: (HomeSection) -> Unit, query: String, onQuery: (String) -> Unit, wide: Boolean) {
     if (LocalUiStyle.current != "classic") {
-        val highlight = if (LocalUiStyle.current == "premium") champagne else aqua
+        val highlight = if (LocalUiStyle.current == "premium") champagne else if (LocalUiStyle.current == "cinema") cinemaRed else aqua
         val tabs = listOf(R.string.tab_home, R.string.tab_live, R.string.tab_movies, R.string.tab_series)
         @Composable fun Buttons(modifier: Modifier) {
             Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -585,7 +590,15 @@ private fun Panes(
             select = { selKey = it.favKey }, play = ::play)
         return
     }
-    if (LocalUiStyle.current == "premium") {
+    if (LocalUiStyle.current == "guide") {
+        GuideBrowser(cats, category, pickCategory, shown, cur, wide,
+            select = { selKey = it.favKey }, play = ::play, edit = { itemEdit = it }) { item, modifier ->
+            Preview(vm, item, item.favKey in favKeys,
+                onPlay = { play(item, shown.indexOf(item).coerceAtLeast(0)) }, modifier = modifier)
+        }
+        return
+    }
+    if (LocalUiStyle.current == "premium" || LocalUiStyle.current == "cinema") {
         androidx.compose.runtime.key(section) {
             PremiumBrowser(cats, category, pickCategory, shown, cur, favKeys, wide,
                 select = { selKey = it.favKey }, play = ::play, favorite = { itemEdit = it }) { item, modifier ->

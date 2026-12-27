@@ -276,7 +276,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     var live by remember { mutableStateOf(store.liveFormat) }
     var ua by remember { mutableStateOf(store.userAgent) }
     var diag by remember { mutableStateOf<String?>(null) }
-    var selectedSection by remember { mutableStateOf("language") }
+    var selectedSection by remember { mutableStateOf("layout") }
     val paletteId by vm.palette.collectAsStateWithLifecycle()
     var customAccent by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(1) ?: "8B5CF6") }
     var customBackground by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(2) ?: "10131A") }
@@ -332,10 +332,16 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     }
     val styleCard: @Composable () -> Unit = {
         SettingCard(t("شكل الواجهات", "Interface style"), Icons.Default.Tune) {
-            if (uiStyle == "premium") Label(t("بريميوم يستخدم ألوانًا داكنة وذهبية ثابتة ومشغّلًا مستقلًا", "Premium uses a fixed dark and gold palette and separate player preferences"))
-            else Label(t("يؤثر في شكل البطاقات والقوائم في التطبيق", "Changes card and list styling throughout the app"))
+            Label(when (uiStyle) {
+                "premium" -> t("بريميوم: تصميم فاخر داكن بلمسات ذهبية", "Premium: dark luxury design with gold accents")
+                "cinema" -> t("Cinema Vision: تصميم سينمائي أسود وأحمر ببطاقات وملصقات كبيرة", "Cinema Vision: cinematic black and red layout with larger cards and posters")
+                "guide" -> t("دليل القنوات: شريط جانبي وقائمة مع معاينة حية", "Channel guide: side rail and list with live preview")
+                else -> t("يؤثر في شكل البطاقات والقوائم في التطبيق", "Changes card and list styling throughout the app")
+            })
             Chips(
                 listOf(
+                    "guide" to t("دليل القنوات", "Channel guide"),
+                    "cinema" to t("سينمائي", "Cinema Vision"),
                     "premium" to t("بريميوم", "Premium"),
                     "horizon" to t("أفق الأفقي", "Horizon Horizontal"),
                     "classic" to t("كلاسيكي", "Classic"),
@@ -372,7 +378,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             ) { aspect = it; store.aspect = it }
             Label(t("نمط لوحة التحكم", "Control panel style"))
             Chips(
-                listOf("premium" to t("بريميوم", "Premium"), "orbit" to t("أفق", "Horizon"), "glass" to t("زجاجي", "Glass"), "classic" to t("كلاسيكي", "Classic"), "minimal" to t("بسيط", "Minimal"), "immersive" to t("غامر", "Immersive")),
+                listOf("guide" to t("دليل القنوات", "Guide"), "premium" to t("بريميوم", "Premium"), "orbit" to t("أفق", "Horizon"), "glass" to t("زجاجي", "Glass"), "classic" to t("كلاسيكي", "Classic"), "minimal" to t("بسيط", "Minimal"), "immersive" to t("غامر", "Immersive")),
                 controlStyle,
             ) { controlStyle = it; store.controlStyle = it }
             Label(t("حجم الذاكرة المؤقتة", "Cache size"))
@@ -572,7 +578,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                             background = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent,
                         ) {
                             Row(Modifier.fillMaxSize().padding(horizontal = if (wide) 10.dp else 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                AppIcon(icon, null, tint = if (selected) Color(0xFF8DBBFF) else Muted, modifier = Modifier.size(20.dp))
+                                AppIcon(icon, null, tint = if (selected) MaterialTheme.colorScheme.primary else Muted, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(7.dp))
                                 Text(label, Modifier.weight(1f), color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = if (wide) 14.sp else 11.sp, maxLines = 2,
@@ -611,7 +617,7 @@ private fun Banner(version: String) {
     val shape = RoundedCornerShape(24.dp)
     Row(
         Modifier.fillMaxWidth().height(120.dp).clip(shape)
-            .background(Brush.horizontalGradient(listOf(Color(0xFF0B1424), HeaderTo)))
+            .background(Brush.horizontalGradient(if (LocalUiStyle.current == "cinema") listOf(cinemaBg, Color(0xFF351014)) else listOf(Color(0xFF0B1424), HeaderTo)))
             .border(1.dp, Stroke, shape).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -619,6 +625,7 @@ private fun Banner(version: String) {
         Spacer(Modifier.width(16.dp))
         Column {
             Text("ANES TV", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            if (LocalUiStyle.current == "cinema") Text("CINEMA VISION", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cinemaRed, letterSpacing = 2.sp)
             Text("v$version", fontSize = 16.sp, color = Muted)
         }
     }

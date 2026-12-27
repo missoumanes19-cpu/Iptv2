@@ -129,10 +129,11 @@ class Store(context: Context) {
         set(v) { sp.edit().putString("aspect", v).apply() }
 
     /** glass | classic | minimal: look of the player control panel */
-    private val controlKey get() = if (uiStyle == "premium") "premium_control_style" else "control_style"
+    private val controlKey get() = when (uiStyle) { "premium" -> "premium_control_style"; "guide" -> "guide_control_style"; else -> "control_style" }
     var controlStyle: String
         get() = sp.getString(controlKey, null) ?: when (uiStyle) {
             "premium" -> "premium"
+            "guide" -> "guide"
             "horizon" -> "orbit"
             else -> "glass"
         }
@@ -160,8 +161,8 @@ class Store(context: Context) {
         set(v) { sp.edit().putBoolean("silver_live", v).apply() }
 
     var uiStyle: String
-        get() = sp.getString("ui_style", null)?.takeIf { it == "classic" || it == "premium" } ?: "horizon"
-        set(v) { sp.edit().putString("ui_style", if (v == "classic" || v == "premium") v else "horizon").apply() }
+        get() = sp.getString("ui_style", null)?.takeIf { it in setOf("classic", "premium", "cinema", "guide") } ?: "horizon"
+        set(v) { sp.edit().putString("ui_style", if (v in setOf("classic", "premium", "cinema", "guide")) v else "horizon").apply() }
 
     var activeKey: String?
         get() = sp.getString("active", null)

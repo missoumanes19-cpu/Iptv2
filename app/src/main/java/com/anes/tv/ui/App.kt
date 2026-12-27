@@ -1,5 +1,13 @@
 package com.anes.tv.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.vector.ImageVector
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -59,11 +67,41 @@ fun AnesApp(vm: MainViewModel) {
     }
     val openSeries: (Channel) -> Unit = { vm.openSeries(it); push(Dest.SERIES) }
 
+    val guide = LocalUiStyle.current == "guide"
+    var guideSection by rememberSaveable { mutableStateOf(HomeSection.LIVE) }
+    BackHandler(enabled = guide && stack.size == 1 && guideSection != HomeSection.LIVE) { guideSection = HomeSection.LIVE }
+    val lang = vm.repo.store.language
+    fun open(d: Dest) {
+        if (dest == Dest.SERIES) vm.closeSeries()
+        while (stack.size > 1) pop()
+        if (d != Dest.HOME) push(d)
+    }
+    fun section(label: String, icon: ImageVector, s: HomeSection) =
+        RailItem(label, icon, dest == Dest.HOME && guideSection == s) { guideSection = s; open(Dest.HOME) }
+    fun screen(label: String, icon: ImageVector, d: Dest) = RailItem(label, icon, dest == d) { open(d) }
+    val rail = if (!guide) emptyList() else listOf(
+        section(pick(lang, "مباشر", "Live TV", "Direct"), Icons.Default.LiveTv, HomeSection.LIVE),
+        section(pick(lang, "أفلام", "Movies", "Films"), Icons.Default.Movie, HomeSection.MOVIES),
+        section(pick(lang, "مسلسلات", "Series", "Séries"), Icons.Default.VideoLibrary, HomeSection.SERIES),
+        screen(pick(lang, "راديو", "Radio", "Radio"), Icons.Default.Radio, Dest.RADIO),
+        screen(pick(lang, "المباريات", "Matches", "Matchs"), Icons.Default.SportsSoccer, Dest.MATCHES),
+        screen(pick(lang, "المفضلة", "Favorites", "Favoris"), Icons.Default.Star, Dest.CATEGORIES),
+        screen(pick(lang, "التنزيلات", "Downloads", "Téléchargements"), Icons.Default.FileDownload, Dest.DOWNLOADS),
+        screen(pick(lang, "بحث", "Search", "Recherche"), Icons.Default.Search, Dest.SEARCH),
+        screen(pick(lang, "السيرفر", "Server", "Serveur"), Icons.Default.Storage, Dest.SERVERS),
+        screen(pick(lang, "الإعدادات", "Settings", "Réglages"), Icons.Default.Settings, Dest.SETTINGS),
+        screen(pick(lang, "التشخيص", "Diagnostics", "Diagnostic"), Icons.Default.MonitorHeart, Dest.DIAGNOSTICS),
+        RailItem(pick(lang, "تحديث", "Update", "Actualiser"), Icons.Default.Sync) { vm.reload() },
+        RailItem(pick(lang, "خروج", "Exit", "Quitter"), Icons.Default.PowerSettingsNew) { (ctx as? Activity)?.finishAffinity() },
+    )
+
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            if (guide) GuideRail(rail)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
             when (dest) {
                 Dest.HOME -> HomeScreen(
                     vm,
@@ -77,6 +115,7 @@ fun AnesApp(vm: MainViewModel) {
                     onDiagnostics = { push(Dest.DIAGNOSTICS) },
                     onRadio = { push(Dest.RADIO) },
                     onFavLists = { push(Dest.CATEGORIES) },
+                    forced = if (guide) guideSection else null,
                 )
                 Dest.SERVERS -> ServersScreen(
                     vm,
@@ -102,6 +141,7 @@ fun AnesApp(vm: MainViewModel) {
                     channels = allChannels, onBack = { pop() }, onPlay = play, onOpenSeries = openSeries,
                 )
                 Dest.SERIES -> SeriesScreen(vm, onBack = { vm.closeSeries(); pop() }, onPlay = play)
+            }
             }
         }
     }

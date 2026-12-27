@@ -80,6 +80,11 @@ fun RadioScreen(onBack: () -> Unit) {
     val store = remember { Store(ctx) }
     val prefs = remember { ctx.getSharedPreferences("radio_prefs", Context.MODE_PRIVATE) }
     val api = remember { RadioGarden(buildHttpClient(store), prefs) }
+    val cinema = LocalUiStyle.current == "cinema"
+    val pageColor = if (cinema) cinemaBg else page
+    val panelColor = if (cinema) cinemaPanel else panel
+    val lineColor = if (cinema) cinemaRed.copy(.38f) else line
+    val accentColor = if (cinema) cinemaRed else red
     val ar = store.language == "ar"
     fun t(a: String, e: String) = if (ar) a else e
 
@@ -165,7 +170,7 @@ fun RadioScreen(onBack: () -> Unit) {
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val country = place?.country.orEmpty()
-        Row(Modifier.fillMaxSize().background(page).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxSize().background(pageColor).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NowPanel(ar, place?.title.orEmpty(), Modifier.weight(.29f).fillMaxHeight())
             Column(Modifier.weight(.49f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -191,8 +196,8 @@ fun RadioScreen(onBack: () -> Unit) {
                     color = Color(0xFFC5CEDB), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 when {
-                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = red) }
-                    error != null && filter != "fav" -> Text(error!!, color = red)
+                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = accentColor) }
+                    error != null && filter != "fav" -> Text(error!!, color = accentColor)
                     shown.isEmpty() -> Text(stringResource(R.string.radio_empty), color = Color(0xFF9AA6B8))
                     else -> StationGrid(shown, favs.map { it.id }.toSet(), place?.title.orEmpty()) { api.toggleFavorite(it); favs = api.favorites() }
                 }
@@ -202,7 +207,7 @@ fun RadioScreen(onBack: () -> Unit) {
                     query, { query = it }, Modifier.fillMaxWidth().focusRequester(searchFocus), singleLine = true, shape = RoundedCornerShape(12.dp),
                     placeholder = { Text(t("بلد أو محطة", "Country or station"), fontSize = 13.sp) },
                     trailingIcon = { Icon(Icons.Default.Search, null) },
-                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = red, unfocusedBorderColor = line),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = accentColor, unfocusedBorderColor = lineColor),
                 )
                 val selectedCountry = browsing
                 if (selectedCountry == null) {
@@ -222,7 +227,7 @@ fun RadioScreen(onBack: () -> Unit) {
                     val chosen = state
                     Button(
                         onClick = { if (chosen != null) state = null else browsing = null; query = "" },
-                        colors = ButtonDefaults.buttonColors(containerColor = panel, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (LocalUiStyle.current == "cinema") cinemaPanel else panel, contentColor = Color.White),
                     ) { Text("← ${flag(selectedCountry)} ${chosen ?: arabicName(selectedCountry)}", maxLines = 1) }
                     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (byState && chosen == null) {
@@ -250,8 +255,8 @@ private fun stateOf(title: String): String? = Regex("[ ,]([A-Z]{2,3})$").find(ti
 private fun SideRow(icon: String, title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(if (selected) panel else Color.Transparent)
-            .border(1.dp, if (selected) line else Color.Transparent, shape)
+        Modifier.fillMaxWidth().clip(shape).background(if (selected) panelColor else Color.Transparent)
+            .border(1.dp, if (selected) (if (LocalUiStyle.current == "cinema") cinemaRed else line) else Color.Transparent, shape)
             .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -272,8 +277,8 @@ private fun StationGrid(list: List<RadioStationItem>, favs: Set<String>, city: S
             val active = now?.id == s.id
             val shape = RoundedCornerShape(16.dp)
             Row(
-                Modifier.fillMaxWidth().height(84.dp).clip(shape).background(if (active) Color(0xFF3A1D28) else panel)
-                    .border(BorderStroke(if (active) 2.dp else 1.dp, if (active) red else line), shape)
+                Modifier.fillMaxWidth().height(84.dp).clip(shape).background(if (active) (if (LocalUiStyle.current == "cinema") Color(0xFF481419) else Color(0xFF3A1D28)) else if (LocalUiStyle.current == "cinema") cinemaPanel else panel)
+                    .border(BorderStroke(if (active) 2.dp else 1.dp, if (active) (if (LocalUiStyle.current == "cinema") cinemaRed else red) else if (LocalUiStyle.current == "cinema") cinemaRed.copy(.35f) else line), shape)
                     .clickable {
                         if (!active) Recorder.stop()
                         RadioPlayer.play(ctx, s)
@@ -312,7 +317,7 @@ private fun NowPanel(ar: Boolean, city: String, modifier: Modifier) {
     var volume by remember { mutableFloatStateOf(RadioPlayer.volume) }
     val shape = RoundedCornerShape(20.dp)
     Column(
-        modifier.clip(shape).background(panel).border(1.dp, line, shape).verticalScroll(rememberScrollState()).padding(12.dp),
+        modifier.clip(shape).background(if (LocalUiStyle.current == "cinema") cinemaPanel else panel).border(1.dp, if (LocalUiStyle.current == "cinema") cinemaRed.copy(.35f) else line, shape).verticalScroll(rememberScrollState()).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val s = item
@@ -325,18 +330,18 @@ private fun NowPanel(ar: Boolean, city: String, modifier: Modifier) {
             if (playing) (if (ar) "● مباشر الآن" else "● LIVE") else (if (ar) "متوقف مؤقتاً" else "Paused"),
             color = if (playing) Color(0xFF45D69A) else Color(0xFFFFC16B), fontSize = 12.sp, modifier = Modifier.align(Alignment.End),
         )
-        Box(Modifier.border(3.dp, red, RoundedCornerShape(20.dp)).padding(5.dp)) { Logo(s, 88, RoundedCornerShape(16.dp)) }
+        Box(Modifier.border(3.dp, if (LocalUiStyle.current == "cinema") cinemaRed else red, RoundedCornerShape(20.dp)).padding(5.dp)) { Logo(s, 88, RoundedCornerShape(16.dp)) }
         Text(s.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, textAlign = TextAlign.Center, maxLines = 2)
         Text(s.subtitle.ifBlank { city }, color = Color(0xFF9AA6B8), fontSize = 13.sp, maxLines = 1)
         Wave(playing, Modifier.fillMaxWidth().height(30.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play / pause", 58, background = red) {
+            RoundButton(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play / pause", 58, background = if (LocalUiStyle.current == "cinema") cinemaRed else red) {
                 RadioPlayer.togglePlayback()
             }
-            RoundButton(if (Recorder.recording) Icons.Default.Stop else Icons.Default.FiberManualRecord, "Record", 48, tint = red, background = page) {
+            RoundButton(if (Recorder.recording) Icons.Default.Stop else Icons.Default.FiberManualRecord, "Record", 48, tint = if (LocalUiStyle.current == "cinema") cinemaRed else red, background = if (LocalUiStyle.current == "cinema") cinemaBg else page) {
                 Recorder.toggle(ctx, RadioGarden.streamUrl(s.id), s.title, "Mozilla/5.0 (Linux; Android 13)", canTap = false, arabic = ar, audio = true)
             }
-            RoundButton(Icons.Default.Stop, stringResource(R.string.radio_stop), 48, background = page) {
+            RoundButton(Icons.Default.Stop, stringResource(R.string.radio_stop), 48, background = if (LocalUiStyle.current == "cinema") cinemaBg else page) {
                 Recorder.stop()
                 RadioPlayer.stop()
             }
@@ -345,7 +350,7 @@ private fun NowPanel(ar: Boolean, city: String, modifier: Modifier) {
             Icon(Icons.AutoMirrored.Filled.VolumeUp, "Volume", tint = Color.White)
             Slider(
                 volume, { volume = it; RadioPlayer.volume = it }, Modifier.weight(1f).padding(start = 8.dp),
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = line),
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = if (LocalUiStyle.current == "cinema") cinemaRed.copy(.25f) else line),
             )
         }
     }
@@ -362,7 +367,7 @@ private fun Wave(playing: Boolean, modifier: Modifier) {
         for (i in 0 until bars) {
             val h = size.height * if (playing) .2f + .75f * abs(sin(i * .7f + phase) * sin(i * .23f)) else .15f
             val x = step * (i + .5f)
-            drawLine(if (i == bars / 2) red else Color(0xFF66758C), Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2),
+            drawLine(if (i == bars / 2) (if (LocalUiStyle.current == "cinema") cinemaRed else red) else Color(0xFF66758C), Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2),
                 strokeWidth = step * .4f, cap = StrokeCap.Round)
         }
     }
@@ -403,7 +408,7 @@ private fun PlacePicker(places: List<RadioPlace>, ar: Boolean, onClose: () -> Un
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = if (selected) red else panel, contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(containerColor = if (selected) (if (LocalUiStyle.current == "cinema") cinemaRed else red) else if (LocalUiStyle.current == "cinema") cinemaPanel else panel, contentColor = Color.White),
     ) { Text(label, maxLines = 1) }
 }
 

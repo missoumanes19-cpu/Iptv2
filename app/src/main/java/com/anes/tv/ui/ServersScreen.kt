@@ -202,12 +202,15 @@ private fun HomePage(
 
 @Composable
 private fun SourceHero(title: String, subtitle: String, icon: ImageVector) {
+    val cinema = LocalUiStyle.current == "cinema"
+    val heroBrush = if (cinema) Brush.horizontalGradient(listOf(cinemaBg, Color(0xFF351014))) else HeroBlue
+    val iconBrush = if (cinema) Brush.linearGradient(listOf(cinemaRed, Color(0xFF8D1118))) else CardBlue
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HeroBlue).padding(horizontal = 18.dp, vertical = 20.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(heroBrush).padding(horizontal = 18.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(CardBlue),
+            Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(iconBrush),
             contentAlignment = Alignment.Center,
         ) {
             AppIcon(icon, null, modifier = Modifier.size(28.dp), tint = Color.White)
@@ -228,10 +231,11 @@ private fun SourceCard(
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    TvCard(onClick, modifier.height(150.dp), shape = RoundedCornerShape(16.dp)) {
+    val iconBrush = if (LocalUiStyle.current == "cinema") Brush.linearGradient(listOf(cinemaRed, Color(0xFF8D1118))) else CardBlue
+    TvCard(onClick, modifier.height(150.dp), shape = RoundedCornerShape(if (LocalUiStyle.current == "cinema") 20.dp else 16.dp)) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(CardBlue),
+                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(iconBrush),
                 contentAlignment = Alignment.Center,
             ) {
                 AppIcon(icon, null, modifier = Modifier.size(22.dp), tint = Color.White)
@@ -349,7 +353,7 @@ private fun OnlinePage(
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (LocalUiStyle.current == "premium") slatePanel else Color(0xFF15181F))
+            .background(when (LocalUiStyle.current) { "premium" -> slatePanel; "cinema" -> cinemaPanel; else -> Color(0xFF15181F) })
             .border(1.5.dp, if (connected) Color(0xFF19B37A) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,

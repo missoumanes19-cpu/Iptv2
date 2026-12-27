@@ -398,7 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setUiStyle(style: String) {
-        val safe = if (style == "classic" || style == "premium") style else "horizon"
+        val safe = if (style in setOf("classic", "premium", "cinema", "guide")) style else "horizon"
         store.uiStyle = safe
         uiStyle.value = safe
     }

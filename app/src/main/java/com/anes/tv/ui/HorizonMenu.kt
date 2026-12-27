@@ -32,7 +32,10 @@ private val covers = listOf(R.drawable.cover_0, R.drawable.cover_1, R.drawable.c
 
 @Composable
 internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, sections: List<Tile>, resume: Tile?, tools: List<Tile>) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(night)) {
+    val cinema = LocalUiStyle.current == "cinema"
+    val menuBg = if (cinema) cinemaBg else night
+    val menuAccent = if (cinema) cinemaRed else aqua
+    BoxWithConstraints(Modifier.fillMaxSize().background(menuBg)) {
         val compact = maxHeight < 460.dp || maxWidth < 800.dp
         val gap = if (compact) 4.dp else 14.dp
         val padding = if (compact) 6.dp else 24.dp
@@ -43,7 +46,7 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Image(painterResource(R.drawable.logo), null, Modifier.size(if (compact) 30.dp else 44.dp))
                 Text("ANES TV", color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 18.sp)
-                Text(server.orEmpty(), Modifier.weight(1f), color = aqua, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(server.orEmpty(), Modifier.weight(1f), color = menuAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 WeatherChip()
                 resume?.let { Shortcut(it, Icons.Outlined.Restore, if (compact) Modifier.size(46.dp) else Modifier.widthIn(max = available * .28f), compact) }
                 actions.forEachIndexed { i, t -> Shortcut(t, if (i == 0) Icons.Outlined.ManageSearch else Icons.Outlined.Tune, Modifier.size(46.dp), true) }
@@ -52,9 +55,9 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
                 (listOf(live) + sections).forEachIndexed { i, tile ->
                     TvCard(tile.onClick, Modifier.weight(1f).height(height), shape = RoundedCornerShape(if (compact) 10.dp else 18.dp)) {
                         Image(painterResource(covers[i]), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .43f to Color.Transparent, 1f to night)))
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .43f to Color.Transparent, 1f to menuBg)))
                         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 10.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            AppIcon(horizonIcons[i], null, Modifier.size(if (compact) 24.dp else 34.dp), tint = aqua)
+                            AppIcon(horizonIcons[i], null, Modifier.size(if (compact) 24.dp else 34.dp), tint = menuAccent)
                             Text(tile.label, fontSize = if (compact) 14.sp else 20.sp, lineHeight = if (compact) 16.sp else 24.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Color.White, fontWeight = FontWeight.Bold, maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -75,7 +78,7 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
 private fun Shortcut(tile: Tile, icon: ImageVector, modifier: Modifier, iconOnly: Boolean = false) {
     TvCard(tile.onClick, modifier, shape = RoundedCornerShape(26.dp)) {
         Row(Modifier.align(Alignment.Center).padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AppIcon(icon, if (iconOnly) tile.label else null, Modifier.size(18.dp), tint = aqua)
+            AppIcon(icon, if (iconOnly) tile.label else null, Modifier.size(18.dp), tint = menuAccent)
             if (!iconOnly) Text(tile.label, color = Color.White, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -99,7 +102,7 @@ internal fun <T> MediaRail(data: List<T>, vertical: Boolean = false, key: ((T) -
 
 @Composable
 internal fun HorizonTab(label: String, selected: Boolean, icon: ImageVector? = null, action: () -> Unit) {
-    val highlight = if (LocalUiStyle.current == "premium") champagne else aqua
+    val highlight = when (LocalUiStyle.current) { "premium" -> champagne; "cinema" -> cinemaRed; else -> aqua }
     TvCard(action, selected = selected, shape = RoundedCornerShape(28.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (icon != null) AppIcon(icon, null, Modifier.size(20.dp), tint = highlight)

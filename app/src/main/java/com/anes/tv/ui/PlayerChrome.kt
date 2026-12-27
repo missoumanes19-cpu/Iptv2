@@ -160,6 +160,10 @@ fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Mo
                     PremiumPlayer(d, a)
                 }
             }
+        } else if (d.controlStyle == "guide") {
+            if (visible) androidx.compose.runtime.CompositionLocalProvider(LocalUiStyle provides "guide", LocalPalette provides guidePalette) {
+                GuidePlayer(d, a)
+            }
         } else if (d.controlStyle == "orbit") {
             if (visible) OrbitControls(d, a)
         } else if (d.controlStyle == "immersive") {

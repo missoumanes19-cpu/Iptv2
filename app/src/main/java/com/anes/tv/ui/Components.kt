@@ -59,6 +59,7 @@ import com.anes.tv.data.Kind
 @Composable
 private fun uiCardShape(): Shape = when (LocalUiStyle.current) {
     "classic" -> RoundedCornerShape(6.dp)
+    "cinema" -> RoundedCornerShape(18.dp)
     else -> RoundedCornerShape(12.dp)
 }
 
@@ -76,10 +77,11 @@ fun TvCard(
     var focused by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val horizon = LocalUiStyle.current == "horizon"
-    val premium = LocalUiStyle.current == "premium"
+    val premium = LocalUiStyle.current == "premium" || LocalUiStyle.current == "cinema"
+    val cinema = LocalUiStyle.current == "cinema"
     val fill = when {
-        premium && (focused || selected) -> champagne.copy(if (focused) .20f else .11f).compositeOver(slatePanel)
-        premium -> slatePanel
+        premium && (focused || selected) -> (if (cinema) cinemaRed else champagne).copy(if (focused) .22f else .12f).compositeOver(if (cinema) cinemaPanel else slatePanel)
+        premium -> if (cinema) cinemaPanel else slatePanel
         horizon && focused -> Color(0xFF18535C)
         horizon && selected -> Color(0xFF153C47)
         horizon && background == null -> deck
@@ -89,7 +91,7 @@ fun TvCard(
         selected -> Accent.copy(alpha = 0.25f)
         else -> scheme.surface
     }
-    val ring = if (premium) champagne else if (horizon) aqua else if (background != null) Color.White else Accent
+    val ring = if (premium) (if (cinema) cinemaRed else champagne) else if (horizon) aqua else if (background != null) Color.White else Accent
     val nested = InBox.current
     ScaledBy(if (nested) 1f else boxScale()) {
     androidx.compose.runtime.CompositionLocalProvider(InBox provides true) {
@@ -100,7 +102,7 @@ fun TvCard(
             .background(fill)
             .then(when {
                 focused -> Modifier.border(3.dp, ring, shape)
-                premium -> Modifier.border(1.dp, if (selected) champagne else Color.White.copy(.10f), shape)
+                premium -> Modifier.border(if (cinema && (selected || focused)) 2.dp else 1.dp, if (cinema) cinemaRed.copy(if (selected || focused) .95f else .35f) else if (selected) champagne else Color.White.copy(.10f), shape)
                 horizon -> Modifier.border(1.dp, if (selected) aqua else Color.White.copy(alpha = .12f), shape)
                 else -> Modifier
             })
@@ -146,9 +148,9 @@ fun ChannelRow(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    TvCard(onClick, modifier.fillMaxWidth().heightIn(min = 72.dp), onLongClick) {
+    TvCard(onClick, modifier.fillMaxWidth().heightIn(min = if (LocalUiStyle.current == "cinema") 88.dp else 72.dp), onLongClick, shape = if (LocalUiStyle.current == "cinema") RoundedCornerShape(16.dp) else uiCardShape()) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            RemoteImage(ch.logo, Modifier.size(52.dp).clip(uiCardShape()), fallback = kindIcon(ch.kind))
+            RemoteImage(ch.logo, Modifier.size(if (LocalUiStyle.current == "cinema") 60.dp else 52.dp).clip(uiCardShape()), fallback = kindIcon(ch.kind))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
@@ -173,7 +175,7 @@ fun PosterCard(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    TvCard(onClick, modifier, onLongClick) {
+    TvCard(onClick, modifier, onLongClick, shape = if (LocalUiStyle.current == "cinema") RoundedCornerShape(18.dp) else uiCardShape()) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
                 RemoteImage(ch.logo, Modifier.fillMaxSize(), ContentScale.Crop, kindIcon(ch.kind))
