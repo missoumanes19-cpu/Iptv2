@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -174,21 +175,49 @@ private fun ScaleSlider(label: String, value: Float, onChange: (Float) -> Unit, 
     }
 }
 
-/** Shows the chosen sizes on a sample card before they are applied to the whole app. */
+/** A miniature of the app (posters and channel rows) drawn with the chosen sizes before they are applied. */
 @Composable
-private fun ScalePreview(text: Float, icons: Float, boxes: Float, sample: String) {
+private fun ScalePreview(text: Float, icons: Float, boxes: Float, titles: List<String>, channel: String) {
     val d = LocalDensity.current
+    // Sample cards must never take the remote's focus.
+    val noFocus = Modifier.focusProperties { canFocus = false }
+    val art = listOf(
+        listOf(Color(0xFF8E2DE2), Color(0xFF4A00E0)),
+        listOf(Color(0xFFF2994A), Color(0xFF9B2C2C)),
+        listOf(Color(0xFF11998E), Color(0xFF0F3443)),
+    )
     CompositionLocalProvider(
-        LocalDensity provides Density(d.density, text),
+        // Keep the system font size and swap only the app's text factor for the draft one.
+        LocalDensity provides Density(d.density, d.fontScale / UiScale.text * text),
         LocalIconScaleOverride provides icons,
         LocalBoxScaleOverride provides boxes,
     ) {
-        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), contentAlignment = Alignment.CenterStart) {
-            TvCard(onClick = {}, modifier = Modifier.height(56.dp)) {
-                Row(Modifier.align(Alignment.Center).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(Icons.Default.Movie, null, Modifier.size(24.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(sample, fontSize = 16.sp, maxLines = 1)
+        Column(
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(16.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                titles.forEachIndexed { i, title ->
+                    TvCard(onClick = {}, modifier = noFocus.width(110.dp)) {
+                        Column {
+                            Box(
+                                Modifier.fillMaxWidth().height(140.dp).background(Brush.verticalGradient(art[i % art.size])),
+                                contentAlignment = Alignment.Center,
+                            ) { AppIcon(Icons.Default.Movie, null, Modifier.size(44.dp), tint = Color.White) }
+                            Text(title, Modifier.padding(8.dp), fontSize = 14.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            repeat(2) { i ->
+                TvCard(onClick = {}, modifier = noFocus.fillMaxWidth()) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(Icons.Default.LiveTv, null, Modifier.size(32.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("$channel ${i + 1}", fontSize = 16.sp, maxLines = 1)
+                    }
                 }
             }
         }
@@ -413,6 +442,12 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 store.autoFrameRate = it
                 matchRate = it
             }
+            var clean by remember { mutableStateOf(store.cleanPicture) }
+            ToggleRow(t("تنقية الصورة", "Clean picture"),
+                t("تخفيف التشويش والمربعات دون تغيير الألوان", "Softens noise and blocks without changing colors"), clean) {
+                store.cleanPicture = it
+                clean = it
+            }
             var picture by remember { mutableStateOf(store.pictureMode) }
             Label(t("تحسين الصورة (أوقفه لمحتوى HDR)", "Picture enhancement (turn off for HDR)"))
             Chips(listOf("off" to t("إيقاف", "Off"), "vivid" to t("حيوي", "Vivid"), "cinema" to t("سينمائي", "Cinema")), picture) {
@@ -458,10 +493,14 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             var iconDraft by remember { mutableStateOf(UiScale.icons) }
             var boxDraft by remember { mutableStateOf(UiScale.boxes) }
             Label(t("بالريموت: اختر الشريط ثم اضغط يمين أو يسار.", "Remote: select a slider, then press left or right."))
+            ScalePreview(
+                textDraft, iconDraft, boxDraft,
+                listOf(t("فيلم", "Movie"), t("مسلسل", "Series"), t("وثائقي", "Documentary")),
+                t("قناة", "Channel"),
+            )
             ScaleSlider(t("النص", "Text"), textDraft, { textDraft = it }) { UiScale.setText(textDraft, store) }
             ScaleSlider(t("الصور والأيقونات", "Images and icons"), iconDraft, { iconDraft = it }) { UiScale.setIcons(iconDraft, store) }
             ScaleSlider(t("المربعات والبطاقات", "Boxes and cards"), boxDraft, { boxDraft = it }) { UiScale.setBoxes(boxDraft, store) }
-            ScalePreview(textDraft, iconDraft, boxDraft, t("نص تجريبي Aa", "Sample text Aa"))
             Chip(t("إعادة الضبط إلى الافتراضي", "Reset to defaults"), false) {
                 UiScale.reset(store)
                 textDraft = UiScale.DEFAULT_TEXT; iconDraft = UiScale.DEFAULT_ICON; boxDraft = UiScale.DEFAULT_BOX

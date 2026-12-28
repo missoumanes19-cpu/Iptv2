@@ -46,6 +46,11 @@ class Store(context: Context) {
         get() = sp.getBoolean("lang_chosen", sp.contains("lang"))
         set(v) { sp.edit().putBoolean("lang_chosen", v).apply() }
 
+    /** "tv" or "phone"; empty until the first-run question is answered. */
+    var deviceType: String
+        get() = sp.getString("device_type", "") ?: ""
+        set(v) { sp.edit().putString("device_type", v).apply() }
+
     var weakDevice: Boolean
         get() = sp.getBoolean("weak_device", false)
         set(v) { sp.edit().putBoolean("weak_device", v).apply() }
@@ -142,6 +147,11 @@ class Store(context: Context) {
     var autoFrameRate: Boolean
         get() = sp.getBoolean("auto_frame_rate", false)
         set(v) { sp.edit().putBoolean("auto_frame_rate", v).apply() }
+
+    /** Noise and block smoothing, without colour changes. */
+    var cleanPicture: Boolean
+        get() = sp.getBoolean("clean_picture", false)
+        set(v) { sp.edit().putBoolean("clean_picture", v).apply() }
 
     /** off | vivid | cinema */
     var pictureMode: String

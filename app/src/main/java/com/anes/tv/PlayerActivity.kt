@@ -230,7 +230,8 @@ class PlayerActivity : ComponentActivity() {
         val dataSources = OkHttpDataSource.Factory(client).setUserAgent(store.userAgent)
         val taken = LiveTransfer.take(intent.getLongExtra(LiveTransfer.EXTRA, 0L), current)
         // Picture effects must be set before prepare(), so the preview's prepared player cannot be reused.
-        val effects = com.anes.tv.features.PictureTuning.effects(store.pictureMode)
+        val effects = (if (store.cleanPicture) listOf(com.anes.tv.features.CleanPicture()) else emptyList()) +
+            com.anes.tv.features.PictureTuning.effects(store.pictureMode)
         val ongoing = if (effects.isEmpty()) taken else { taken?.release(); null }
         fromPreview = ongoing != null
         player = ongoing ?: ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
@@ -746,6 +747,8 @@ class PlayerActivity : ComponentActivity() {
             tr("أبعاد الصورة", "Picture size", "Format de l'image"),
             tr("ترجمة حية", "Live translation", "Traduction en direct"),
             tr("مظهر الترجمة", "Subtitle style", "Style des sous-titres"),
+            tr("تنقية الصورة: ", "Clean picture: ", "Nettoyer l'image : ") +
+                if (store.cleanPicture) tr("تعمل", "On", "Activé") else tr("إيقاف", "Off", "Désactivé"),
         )
         pickFrom(tr("إعدادات متقدمة", "Advanced", "Avancé"), items) { i ->
             when (i) {
@@ -771,9 +774,17 @@ class PlayerActivity : ComponentActivity() {
                 8 -> cycleAspect()
                 9 -> toggleLive()
                 10 -> showSubtitleStyleMenu()
+                11 -> toggleCleanPicture()
             }
             showControls()
         }
+    }
+
+    /** Video effects must be set before the player is prepared, so the player screen is rebuilt. */
+    private fun toggleCleanPicture() {
+        store.cleanPicture = !store.cleanPicture
+        PlaybackQueue.index = index
+        recreate()
     }
 
     private fun toggleRecording() {
@@ -1401,6 +1412,7 @@ class PlayerActivity : ComponentActivity() {
             notice = notice,
             liveTranslation = liveEnabled,
             series = current.kind == Kind.SERIES,
+            clean = store.cleanPicture,
         )
         val actions = ChromeActions(
             onTogglePlay = { togglePlay() },
@@ -1424,6 +1436,7 @@ class PlayerActivity : ComponentActivity() {
             onSubtitleStyle = { showSubtitleStyleMenu() },
             onSettings = { showAdvancedMenu() },
             onChannels = { sideOpen = !sideOpen; showControls() },
+            onClean = { toggleCleanPicture() },
         )
         androidx.activity.compose.BackHandler(enabled = sideOpen && (data.series || data.controlStyle == "premium")) { sideOpen = false; showControls() }
         PlayerChrome(data, actions, visible = true)

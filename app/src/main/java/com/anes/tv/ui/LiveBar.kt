@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -62,10 +63,13 @@ fun LiveOverlay(
     onSettings: () -> Unit,
     onToggleList: () -> Unit,
     onPick: (Int) -> Unit,
+    /** Null where the player cannot clean the picture (VLC). */
+    onClean: (() -> Unit)? = null,
 ) {
     fun tr(ar: String, en: String, fr: String) = pick(lang, ar, en, fr)
     fun hour(sec: Long) = SimpleDateFormat("HH:mm", Locale.US).format(Date(sec * 1000))
     val channel = channels.getOrNull(index) ?: return
+    val context = LocalContext.current
     var speed by remember { mutableStateOf(0f) }
     var clock by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -104,6 +108,11 @@ fun LiveOverlay(
                 Text(tr("مباشر", "LIVE", "DIRECT"), color = liveAccent, fontSize = 15.sp)
                 Text(clock, color = Color.White, fontSize = 16.sp)
                 LiveKey(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("المفضلة", "Favorite", "Favori"), onClick = onFavorite)
+                if (onClean != null) {
+                    val on = remember { com.anes.tv.data.Store(context).cleanPicture }
+                    LiveKey(Icons.Default.AutoFixHigh, tr("تنقية الصورة", "Clean picture", "Nettoyer l'image"),
+                        if (on) liveAccent else Color.White, onClean)
+                }
                 LiveKey(Icons.Default.Tune, tr("الإعدادات", "Settings", "Réglages"), onClick = onSettings)
             }
         }

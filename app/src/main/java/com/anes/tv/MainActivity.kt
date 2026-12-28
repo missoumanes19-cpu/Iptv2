@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
             val store = remember { Store(this@MainActivity) }
             // First run: ask for the language before anything else.
             var langChosen by remember { mutableStateOf(store.languageChosen) }
+            var deviceChosen by remember { mutableStateOf(store.deviceType.isNotEmpty()) }
             AnesTheme(palette, uiStyle) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     if (!langChosen) {
@@ -58,6 +59,8 @@ class MainActivity : ComponentActivity() {
                             langChosen = true
                             recreate() // re-apply the locale in attachBaseContext
                         }
+                    } else if (!deviceChosen) {
+                        com.anes.tv.ui.DeviceSetupScreen(store) { deviceChosen = true }
                     } else {
                         val gate = remember { ParentalGate(this@MainActivity) }
                         var unlocked by rememberSaveable { mutableStateOf(!gate.isConfigured) }

@@ -79,6 +79,7 @@ class ChromeData(
     val liveTranslation: Boolean = false,
     /** The queue holds the episodes of a series. */
     val series: Boolean = false,
+    val clean: Boolean = false,
 )
 
 /** What the overlay asks the player to do. */
@@ -99,6 +100,7 @@ class ChromeActions(
     val onExit: () -> Unit,
     val onSettings: () -> Unit = {},
     val onChannels: () -> Unit = {},
+    val onClean: () -> Unit = {},
     val onTranslateArabic: () -> Unit = {},
     val onSeekTo: (Float) -> Unit = {},
     val onLiveTranslate: () -> Unit = {},
@@ -161,6 +163,7 @@ fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Mo
                 d.lang, d.channels, d.curIndex,
                 LiveEpg(d.nowTitle, d.nowStart, d.nowEnd, d.nextTitle, d.nextStart, d.epgFrac),
                 d.favorite, d.showSide, a.onExit, a.onRecord, a.onFavorite, a.onSettings, a.onChannels, a.onPlayIndex,
+                onClean = a.onClean,
             )
         } else if (d.controlStyle == "premium") {
             if (visible) androidx.compose.runtime.CompositionLocalProvider(LocalUiStyle provides "premium", LocalPalette provides premiumPalette) {
@@ -246,6 +249,7 @@ private fun ImmersiveContent(d: ChromeData, a: ChromeActions, visible: Boolean) 
                 ToolItem("🔊", pick(d.lang, "الصوت", "Audio", "Audio")) { a.onAudio() }
                 ToolItem("CC", pick(d.lang, "الترجمة", "Subtitles", "Sous-titres")) { a.onSubtitles() }
                 ToolItem(if (d.liveTranslation) "CC✓" else "+CC", pick(d.lang, "ترجمة حية", "Live translate", "Traduction")) { a.onLiveTranslate() }
+                ToolItem(if (d.clean) "✨✓" else "✨", pick(d.lang, "تنقية الصورة", "Clean picture", "Nettoyer")) { a.onClean() }
                 ToolItem("⊞", pick(d.lang, "تعدد الشاشات", "Multi-Screen", "Multi-écran")) { a.onUnavailable() }
                 ToolItem("Aa", pick(d.lang, "مظهر الترجمة", "Subtitle style", "Style")) { a.onSubtitleStyle() }
             }
@@ -341,6 +345,7 @@ private fun BottomBar(d: ChromeData, a: ChromeActions) {
                 ChromePill("CC") { a.onSubtitles() }
                 ChromePill(if (d.liveTranslation) "CC✓" else "+CC") { a.onLiveTranslate() }
                 ChromePill("⛶") { a.onAspect() }
+                ChromePill(if (d.clean) "✨✓" else "✨") { a.onClean() }
             }
         }
     }

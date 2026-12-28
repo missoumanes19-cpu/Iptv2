@@ -176,6 +176,7 @@ internal fun GuidePlayer(d: ChromeData, a: ChromeActions) {
                                     item { GuideKey(Icons.Default.VolumeUp, tr("الصوت", "Audio", "Audio"), a.onAudio) }
                                     item { GuideKey(Icons.Default.ClosedCaption, tr("الترجمة", "Subtitles", "Sous-titres"), a.onSubtitles) }
                                     item { GuideKey(Icons.Default.Translate, tr("ترجمة حية", "Live translation", "Traduction"), a.onLiveTranslate) }
+                                    item { GuideKey(Icons.Default.AutoFixHigh, tr("تنقية الصورة", "Clean picture", "Nettoyer") + if (d.clean) " ✓" else "", a.onClean) }
                                     item { GuideKey(Icons.Default.AspectRatio, d.aspectLabel, a.onAspect) }
                                     item { GuideKey(if (d.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, tr("المفضلة", "Favorite", "Favori"), a.onFavorite) }
                                     if (d.live) item { RecordDot(a.onRecord) }
