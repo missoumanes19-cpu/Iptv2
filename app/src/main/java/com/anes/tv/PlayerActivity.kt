@@ -743,6 +743,9 @@ class PlayerActivity : ComponentActivity() {
             tr("الذهاب للمباشر", "Go live", "Aller au direct"),
             tr("الصوت", "Audio", "Audio"),
             tr("الترجمة", "Subtitles", "Sous-titres"),
+            tr("أبعاد الصورة", "Picture size", "Format de l'image"),
+            tr("ترجمة حية", "Live translation", "Traduction en direct"),
+            tr("مظهر الترجمة", "Subtitle style", "Style des sous-titres"),
         )
         pickFrom(tr("إعدادات متقدمة", "Advanced", "Avancé"), items) { i ->
             when (i) {
@@ -765,6 +768,9 @@ class PlayerActivity : ComponentActivity() {
                 5 -> if (seekable) player.seekToDefaultPosition()
                 6 -> tracksDialog = C.TRACK_TYPE_AUDIO
                 7 -> tracksDialog = C.TRACK_TYPE_TEXT
+                8 -> cycleAspect()
+                9 -> toggleLive()
+                10 -> showSubtitleStyleMenu()
             }
             showControls()
         }
@@ -849,11 +855,11 @@ class PlayerActivity : ComponentActivity() {
         hideJob?.cancel()
         hideJob = lifecycleScope.launch {
             delay(5000)
-            if (player.isPlaying && tracksDialog == null && error == null && !(sideOpen && store.controlStyle == "premium")) controls = false
+            if (player.isPlaying && tracksDialog == null && error == null && !(sideOpen && (store.controlStyle == "premium" || !seekable))) controls = false
         }
     }
 
-    private fun hideControls() { hideJob?.cancel(); controls = false; if (store.controlStyle == "premium") sideOpen = false }
+    private fun hideControls() { hideJob?.cancel(); controls = false; if (store.controlStyle == "premium" || !seekable) sideOpen = false }
 
     // ------------------------------------------------------------------ external / translated subtitles
 
@@ -1206,6 +1212,15 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-30_000); return true }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_GUIDE -> { sideOpen = !sideOpen; showControls(); return true }
         }
+        // Live channels: up/down change channel even with the bar showing; OK opens the channel list.
+        if (!seekable && !sideOpen && error == null) {
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> { step(-1); showControls(); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { step(+1); showControls(); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                    if (!controls) { sideOpen = true; showControls(); return true }
+            }
+        }
         if (!controls) {
             // Overlay hidden: the remote acts directly on the video.
             when (e.keyCode) {
@@ -1385,13 +1400,14 @@ class PlayerActivity : ComponentActivity() {
             showSide = sideOpen,
             notice = notice,
             liveTranslation = liveEnabled,
+            series = current.kind == Kind.SERIES,
         )
         val actions = ChromeActions(
             onTogglePlay = { togglePlay() },
             onSeek = { seekBy(it) },
             onPrev = { step(-1) },
             onNext = { step(+1) },
-            onPlayIndex = { if (store.controlStyle == "premium") { sideOpen = false; showControls() }; play(it) },
+            onPlayIndex = { if (store.controlStyle == "premium" || !seekable) { sideOpen = false; showControls() }; play(it) },
             onFavorite = { toggleFavorite() },
             onRecord = { toggleRecording(); showControls() },
             onAudio = { tracksDialog = C.TRACK_TYPE_AUDIO },
@@ -1409,7 +1425,7 @@ class PlayerActivity : ComponentActivity() {
             onSettings = { showAdvancedMenu() },
             onChannels = { sideOpen = !sideOpen; showControls() },
         )
-        androidx.activity.compose.BackHandler(enabled = sideOpen && data.controlStyle == "premium") { sideOpen = false; showControls() }
+        androidx.activity.compose.BackHandler(enabled = sideOpen && (data.series || data.controlStyle == "premium")) { sideOpen = false; showControls() }
         PlayerChrome(data, actions, visible = true)
     }
 

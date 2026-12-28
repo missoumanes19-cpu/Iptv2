@@ -99,12 +99,11 @@ internal fun OrbitControls(d: ChromeData, a: ChromeActions) {
                     Text(fmt(d.durMs), color = Color.White)
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HorizonTab(tr("القائمة", "Queue", "Liste"), hasQueue, Icons.Default.QueueMusic, a.onChannels)
+            Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (d.series) HorizonTab(tr("الأجزاء", "Episodes", "Épisodes"), hasQueue, Icons.Default.QueueMusic, a.onChannels)
                 HorizonTab(tr("الصوت", "Audio", "Audio"), false, Icons.Default.VolumeUp, a.onAudio)
                 HorizonTab(tr("الترجمة", "Subtitles", "Sous-titres"), false, Icons.Default.ClosedCaption, a.onSubtitles)
                 HorizonTab(d.aspectLabel, false, Icons.Default.AspectRatio, a.onAspect)
-                d.speedLabel?.let { HorizonTab(it, false, Icons.Default.Speed, a.onSpeed) }
                 HorizonTab(tr("ترجمة حية", "Live translation", "Traduction"), false, Icons.Default.Translate, a.onLiveTranslate)
                 HorizonTab(tr("مظهر الترجمة", "Subtitle style", "Style"), false, Icons.Default.TextFormat, a.onSubtitleStyle)
             }

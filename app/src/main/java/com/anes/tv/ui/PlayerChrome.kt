@@ -77,6 +77,8 @@ class ChromeData(
     val showSide: Boolean,
     val notice: String?,
     val liveTranslation: Boolean = false,
+    /** The queue holds the episodes of a series. */
+    val series: Boolean = false,
 )
 
 /** What the overlay asks the player to do. */
@@ -153,7 +155,14 @@ internal fun RecordDot(onClick: () -> Unit) {
 @Composable
 fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
-        if (d.controlStyle == "premium") {
+        if (d.live) {
+            // One overlay for live channels in every control style; films and series keep theirs.
+            if (visible) LiveOverlay(
+                d.lang, d.channels, d.curIndex,
+                LiveEpg(d.nowTitle, d.nowStart, d.nowEnd, d.nextTitle, d.nextStart, d.epgFrac),
+                d.favorite, d.showSide, a.onExit, a.onRecord, a.onFavorite, a.onSettings, a.onChannels, a.onPlayIndex,
+            )
+        } else if (d.controlStyle == "premium") {
             if (visible) androidx.compose.runtime.CompositionLocalProvider(LocalUiStyle provides "premium", LocalPalette provides premiumPalette) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides
                     (if (d.lang == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr)) {
@@ -232,7 +241,7 @@ private fun ImmersiveContent(d: ChromeData, a: ChromeActions, visible: Boolean) 
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                ToolItem("☰", pick(d.lang, "قائمة القنوات", "List of Chains", "Liste des chaînes")) { a.onChannels() }
+                if (d.series) ToolItem("☰", pick(d.lang, "الأجزاء", "Episodes", "Épisodes")) { a.onChannels() }
                 ToolItem("⛶", d.aspectLabel) { a.onAspect() }
                 ToolItem("🔊", pick(d.lang, "الصوت", "Audio", "Audio")) { a.onAudio() }
                 ToolItem("CC", pick(d.lang, "الترجمة", "Subtitles", "Sous-titres")) { a.onSubtitles() }
@@ -316,9 +325,9 @@ private fun BottomBar(d: ChromeData, a: ChromeActions) {
             if (d.live) LiveBadge() else ChromeText("-" + fmt(d.durMs - d.posMs), 10)
         }
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                ChromePill("☰") { a.onChannels() }
+                if (d.series) ChromePill("☰ " + pick(d.lang, "الأجزاء", "Episodes", "Épisodes")) { a.onChannels() }
                 ChromePill("⚙") { a.onSettings() }
                 ChromePill(if (d.favorite) "★" else "☆") { a.onFavorite() }
             }
@@ -363,7 +372,7 @@ private fun MiniEpg(d: ChromeData) {
 @Composable
 private fun ChannelsPanel(d: ChromeData, a: ChromeActions, modifier: Modifier) {
     Column(modifier.padding(16.dp).width(300.dp).fillMaxHeight(0.85f).panel(d.controlStyle).padding(12.dp)) {
-        ChromeText(pick(d.lang, "القنوات", "Channels", "Chaînes"), 14, bold = true)
+        ChromeText(if (d.series) pick(d.lang, "الأجزاء", "Episodes", "Épisodes") else pick(d.lang, "القنوات", "Channels", "Chaînes"), 14, bold = true)
         Spacer(Modifier.height(8.dp))
         MediaRail(d.channels) { i, ch ->
                 TvCard(
@@ -377,7 +386,7 @@ private fun ChannelsPanel(d: ChromeData, a: ChromeActions, modifier: Modifier) {
                             ChromeText(ch.name, 12, bold = true)
                             ChromeText(ch.group, 9, color = Muted)
                         }
-                        LiveBadge()
+                        if (d.live) LiveBadge()
                     }
                 }
         }

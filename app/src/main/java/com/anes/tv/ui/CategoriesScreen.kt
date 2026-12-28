@@ -136,8 +136,10 @@ fun CategoriesScreen(
 
     LaunchedEffect(tab) { manualQuery = "" }
 
-    val saved = remember(version, tab) { LanguageSorter.sort(favs.load(category), lang) }
-    val savedKeys = remember(version, tab) { saved.mapTo(HashSet()) { it.favKey } }
+    val saved by androidx.compose.runtime.produceState(emptyList<Channel>(), version, tab) {
+        value = withContext(Dispatchers.IO) { LanguageSorter.sort(favs.load(category), lang) }
+    }
+    val savedKeys = remember(saved) { saved.mapTo(HashSet()) { it.favKey } }
     val addedNow = lastAdded[category].orEmpty()
     val manualResults = remember(manualQuery, channels) {
         val q = manualQuery.trim().lowercase()
@@ -166,15 +168,37 @@ fun CategoriesScreen(
     fun runAuto() {
         scope.launch {
             autoState = ScanState.Searching
-            val (result, matches) = withContext(Dispatchers.IO) {
-                val remote = CategoryScanner.fetchAll(client, sources)
-                val grouped = CategoryScanner.groupByCategory(channels + remote, lang)
-                val added = LinkedHashMap<ChannelCategory, List<Channel>>()
-                for (c in CATEGORY_ORDER) {
-                    added[c] = favs.merge(c, grouped[c].orEmpty())
+            val limit = if (store.weakDevice) 200 else 500
+            val outcome = withContext(Dispatchers.IO) {
+                try {
+                    // One source at a time, keeping only the matches, so a TV does not run out of memory.
+                    val found = LinkedHashMap<ChannelCategory, LinkedHashMap<String, Channel>>()
+                    fun collect(list: List<Channel>) {
+                        for ((c, items) in CategoryScanner.groupByCategory(list, lang)) {
+                            val bucket = found.getOrPut(c) { LinkedHashMap() }
+                            for (ch in items) if (bucket.size < limit) bucket.putIfAbsent(ch.favKey, ch)
+                        }
+                    }
+                    collect(channels)
+                    for (src in sources) collect(CategoryScanner.fetchAll(client, listOf(src)))
+                    val added = LinkedHashMap<ChannelCategory, List<Channel>>()
+                    for (c in CATEGORY_ORDER) added[c] = favs.merge(c, found[c]?.values?.toList().orEmpty())
+                    added to found.keys.toSet()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: OutOfMemoryError) {
+                    null
+                } catch (e: Exception) {
+                    null
                 }
-                added to grouped.keys
             }
+            if (outcome == null) {
+                autoState = ScanState.Idle
+                version++
+                android.widget.Toast.makeText(ctx, tr(lang, "تعذر إكمال البحث", "Recherche impossible", "Search could not finish"), android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val (result, matches) = outcome
             manualQuery = ""
             val current = CATEGORY_ORDER[tab]
             if (result[current].isNullOrEmpty()) {

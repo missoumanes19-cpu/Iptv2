@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -39,15 +38,15 @@ class RailItem(val label: String, val icon: ImageVector, val selected: Boolean =
 
 /** The side rail that stays on every screen in the guide style. Icons only on narrow screens. */
 @Composable
-internal fun GuideRail(items: List<RailItem>) {
+internal fun GuideRail(items: List<RailItem>, focusIndex: Int) {
     val wide = LocalConfiguration.current.screenWidthDp >= 840
     LazyColumn(
         Modifier.width(if (wide) 168.dp else 60.dp).fillMaxHeight().background(guideBg),
         contentPadding = PaddingValues(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        itemsIndexed(items) { _, item ->
-            TvCard(item.onClick, Modifier.fillMaxWidth().height(44.dp), selected = item.selected) {
+        itemsIndexed(items) { i, item ->
+            TvCard(item.onClick, (if (i < 3) Modifier.homeFocus(i == focusIndex) else Modifier).fillMaxWidth().height(44.dp), selected = item.selected) {
                 Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val tint = if (item.selected) guideAmber else Color.White
                     AppIcon(item.icon, item.label, Modifier.size(22.dp), tint)
@@ -91,12 +90,9 @@ internal fun GuideBrowser(
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = rows, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(shown) { i, ch ->
                     val selected = current?.favKey == ch.favKey
-                    var focused by remember(ch.favKey) { mutableStateOf(false) }
-                    // Moving the remote over a row previews it after a short pause.
-                    LaunchedEffect(focused, ch.favKey) { if (focused) { delay(350); select(ch) } }
                     TvCard(
                         { if (selected) play(ch, i) else select(ch) },
-                        Modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus },
+                        Modifier.fillMaxWidth(),
                         onLongClick = { edit(ch) },
                         selected = selected,
                     ) {
@@ -133,7 +129,7 @@ internal fun GuidePlayer(d: ChromeData, a: ChromeActions) {
         val wide = maxWidth >= 700.dp
         CompositionLocalProvider(LocalLayoutDirection provides textDirection) {
             Row(Modifier.fillMaxSize().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if ((wide || d.showSide) && d.channels.size > 1) {
+                if (d.series && d.showSide && d.channels.size > 1) {
                     val start = d.curIndex.coerceIn(d.channels.indices)
                     val state = rememberLazyListState(start)
                     LaunchedEffect(start) { state.scrollToItem(start) }
@@ -176,7 +172,7 @@ internal fun GuidePlayer(d: ChromeData, a: ChromeActions) {
                                     }
                                     if (!d.live) item { GuideKey(Icons.Default.Forward10, "+10", { a.onSeek(10_000L) }) }
                                     item { GuideKey(Icons.Default.SkipNext, tr("التالي", "Next", "Suivant"), a.onNext) }
-                                    if (!wide) item { GuideKey(Icons.Default.QueueMusic, tr("القنوات", "Channels", "Chaînes"), a.onChannels) }
+                                    if (d.series) item { GuideKey(Icons.Default.QueueMusic, tr("الأجزاء", "Episodes", "Épisodes"), a.onChannels) }
                                     item { GuideKey(Icons.Default.VolumeUp, tr("الصوت", "Audio", "Audio"), a.onAudio) }
                                     item { GuideKey(Icons.Default.ClosedCaption, tr("الترجمة", "Subtitles", "Sous-titres"), a.onSubtitles) }
                                     item { GuideKey(Icons.Default.Translate, tr("ترجمة حية", "Live translation", "Traduction"), a.onLiveTranslate) }

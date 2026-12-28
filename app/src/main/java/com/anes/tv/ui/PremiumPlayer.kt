@@ -32,7 +32,7 @@ private fun KeyButton(icon: ImageVector, label: String, click: () -> Unit, modif
 @Composable
 internal fun PremiumPlayer(d: ChromeData, a: ChromeActions) {
     fun tr(ar: String, en: String, fr: String) = pick(d.lang, ar, en, fr)
-    val queue = tr("قائمة التشغيل", "Playlist", "Liste de lecture")
+    val queue = if (d.series) tr("الأجزاء", "Episodes", "Épisodes") else tr("قائمة التشغيل", "Playlist", "Liste de lecture")
     val focus = remember { FocusRequester() }
     if (d.showSide && d.channels.isNotEmpty()) {
         val start = d.curIndex.coerceIn(d.channels.indices)
@@ -100,12 +100,11 @@ internal fun PremiumPlayer(d: ChromeData, a: ChromeActions) {
                         Text(fmt(d.durMs), color = Color.White)
                     }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HorizonTab(queue, false, Icons.Default.QueueMusic, a.onChannels)
+                Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (d.series) HorizonTab(tr("الأجزاء", "Episodes", "Épisodes"), false, Icons.Default.QueueMusic, a.onChannels)
                     HorizonTab(tr("الصوت", "Audio", "Audio"), false, Icons.Default.VolumeUp, a.onAudio)
                     HorizonTab(tr("الترجمة", "Subtitles", "Sous-titres"), false, Icons.Default.ClosedCaption, a.onSubtitles)
                     HorizonTab(d.aspectLabel, false, Icons.Default.AspectRatio, a.onAspect)
-                    d.speedLabel?.let { HorizonTab(it, false, Icons.Default.Speed, a.onSpeed) }
                     HorizonTab(tr("ترجمة حية", "Live translation", "Traduction"), d.liveTranslation, Icons.Default.Translate, a.onLiveTranslate)
                     HorizonTab(tr("مظهر الترجمة", "Subtitle style", "Style"), false, Icons.Default.TextFormat, a.onSubtitleStyle)
                 }

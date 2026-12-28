@@ -77,7 +77,7 @@ fun AnesApp(vm: MainViewModel) {
         if (d != Dest.HOME) push(d)
     }
     fun section(label: String, icon: ImageVector, s: HomeSection) =
-        RailItem(label, icon, dest == Dest.HOME && guideSection == s) { guideSection = s; open(Dest.HOME) }
+        RailItem(label, icon, dest == Dest.HOME && guideSection == s) { LastSection.value = s; guideSection = s; open(Dest.HOME) }
     fun screen(label: String, icon: ImageVector, d: Dest) = RailItem(label, icon, dest == d) { open(d) }
     val rail = if (!guide) emptyList() else listOf(
         section(pick(lang, "مباشر", "Live TV", "Direct"), Icons.Default.LiveTv, HomeSection.LIVE),
@@ -100,7 +100,7 @@ fun AnesApp(vm: MainViewModel) {
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
-            if (guide) GuideRail(rail)
+            if (guide) GuideRail(rail, if (dest == Dest.HOME) guideSection.ordinalInRail() else -1)
             Box(Modifier.weight(1f).fillMaxHeight()) {
             when (dest) {
                 Dest.HOME -> HomeScreen(
@@ -145,4 +145,11 @@ fun AnesApp(vm: MainViewModel) {
             }
         }
     }
+}
+
+/** Position of a section in the guide side rail. */
+private fun HomeSection.ordinalInRail() = when (this) {
+    HomeSection.MOVIES -> 1
+    HomeSection.SERIES -> 2
+    else -> 0
 }

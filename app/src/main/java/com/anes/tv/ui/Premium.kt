@@ -44,7 +44,7 @@ internal val cinemaPalette = AppPalette("cinema", "سينمائي", "Cinema Visi
 private fun PremiumTile(tile: Tile, modifier: Modifier, picture: Int? = null, hero: Boolean = false, iconOnly: Boolean = false) {
     val accent = premiumAccent()
     val background = premiumBackground()
-    TvCard(tile.onClick, modifier, shape = RoundedCornerShape(if (hero) 22.dp else 14.dp)) {
+    TvCard(tile.onClick, (if (tile.home == LastSection.value) Modifier.homeFocus() else Modifier).then(modifier), shape = RoundedCornerShape(if (hero) 22.dp else 14.dp)) {
         if (picture != null) {
             Image(painterResource(picture), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(background.copy(.06f), background.copy(.32f), background.copy(.98f)))))
@@ -126,7 +126,7 @@ internal fun PremiumBrowser(cats: List<Triple<String,String,Int>>, category: Str
                 itemsIndexed(shown) { i, ch ->
                     val active = (wide || ch.kind == Kind.LIVE) && current.favKey == ch.favKey
                     Column {
-                        TvCard({ if (ch.kind == Kind.LIVE && !active) select(ch) else play(ch,i) }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) select(ch) }, onLongClick = { favorite(ch) }, selected = active) {
+                        TvCard({ if (ch.kind == Kind.LIVE && !active) select(ch) else play(ch,i) }, Modifier.fillMaxWidth(), onLongClick = { favorite(ch) }, selected = active) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text((i+1).toString().padStart(2,'0'), color = accent, fontSize = 14.sp)
                                 RemoteImage(ch.logo, Modifier.width(46.dp).height(if (ch.kind == Kind.LIVE) 42.dp else 66.dp).clip(RoundedCornerShape(8.dp)), if (ch.kind == Kind.LIVE) ContentScale.Fit else ContentScale.Crop, kindIcon(ch.kind))

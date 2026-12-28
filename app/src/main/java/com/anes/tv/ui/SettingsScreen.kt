@@ -1,5 +1,18 @@
 package com.anes.tv.ui
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.FocusDirection
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -127,17 +140,38 @@ private fun Label(text: String) = Text(text, fontSize = 14.sp, color = MaterialT
 
 @Composable
 private fun ScaleSlider(label: String, value: Float, onChange: (Float) -> Unit, onDone: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), fontSize = 15.sp)
-        Text("${(value * 100).roundToInt()}%", fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+    var focused by remember { mutableStateOf(false) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Column(
+        Modifier.fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .border(2.dp, if (focused) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(12.dp))
+            .onKeyEvent {
+                val side = it.key == Key.DirectionLeft || it.key == Key.DirectionRight
+                if (side && it.type == KeyEventType.KeyDown) {
+                    // The slider is mirrored in Arabic, so the arrows follow what is on screen.
+                    val up = (it.key == Key.DirectionRight) != rtl
+                    onChange((Math.round((value + if (up) .05f else -.05f) * 20f) / 20f).coerceIn(UiScale.MIN, UiScale.MAX))
+                    onDone()
+                }
+                side
+            }
+            .focusable()
+            .padding(8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), fontSize = 15.sp)
+            Text("${(value * 100).roundToInt()}%", fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = value,
+            onValueChange = { onChange(Math.round(it * 20f) / 20f) },
+            modifier = Modifier.focusProperties { canFocus = false },
+            valueRange = UiScale.MIN..UiScale.MAX,
+            steps = 13,
+            onValueChangeFinished = onDone,
+        )
     }
-    Slider(
-        value = value,
-        onValueChange = { onChange(Math.round(it * 20f) / 20f) },
-        valueRange = UiScale.MIN..UiScale.MAX,
-        steps = 13,
-        onValueChangeFinished = onDone,
-    )
 }
 
 /** Shows the chosen sizes on a sample card before they are applied to the whole app. */
@@ -185,13 +219,28 @@ private fun <T> Chips(options: List<Pair<T, String>>, current: T, onPick: (T) ->
 
 @Composable
 private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TvCard({ onChange(!checked) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), background = Color.Transparent) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = checked, onCheckedChange = null)
         }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** Lets the remote leave a text field with up and down. */
+@Composable
+private fun Modifier.dpadExit(): Modifier {
+    val focus = LocalFocusManager.current
+    return onPreviewKeyEvent {
+        val vertical = it.key == Key.DirectionUp || it.key == Key.DirectionDown
+        if (vertical && it.type == KeyEventType.KeyDown) {
+            focus.moveFocus(if (it.key == Key.DirectionUp) FocusDirection.Up else FocusDirection.Down)
+        }
+        vertical
     }
 }
 
@@ -215,29 +264,17 @@ private fun PaletteGrid(selectedId: String, ar: Boolean, onPick: (String) -> Uni
     val items = order.map { paletteById(it) }
     FlowRow(
         Modifier.fillMaxWidth(),
-        maxItemsInEachRow = 4,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEach { p ->
             val on = p.id == selectedId
-            TvCard(
-                { onPick(p.id) }, Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp), background = Color.Transparent,
-            ) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.size(58.dp).clip(CircleShape)
-                            .background(Brush.verticalGradient(listOf(p.accent2, p.accent)))
-                            .then(if (on) Modifier.border(3.dp, Color.White, CircleShape) else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) { if (on) AppIcon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (ar) p.labelAr else p.labelEn, fontSize = 14.sp, maxLines = 1,
-                        color = MaterialTheme.colorScheme.onSurface, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    )
-                }
+            TvCard({ onPick(p.id) }, Modifier.size(42.dp), shape = CircleShape, background = Color.Transparent) {
+                Box(
+                    Modifier.align(Alignment.Center).size(32.dp).clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(p.accent2, p.accent))),
+                    contentAlignment = Alignment.Center,
+                ) { if (on) AppIcon(Icons.Default.Check, if (ar) p.labelAr else p.labelEn, tint = Color.White, modifier = Modifier.size(20.dp)) }
             }
         }
     }
@@ -276,7 +313,7 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
     var live by remember { mutableStateOf(store.liveFormat) }
     var ua by remember { mutableStateOf(store.userAgent) }
     var diag by remember { mutableStateOf<String?>(null) }
-    var selectedSection by remember { mutableStateOf("layout") }
+    var selectedSection by remember { mutableStateOf("general") }
     val paletteId by vm.palette.collectAsStateWithLifecycle()
     var customAccent by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(1) ?: "8B5CF6") }
     var customBackground by remember(paletteId) { mutableStateOf(paletteId.split('_').getOrNull(2) ?: "10131A") }
@@ -301,35 +338,6 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             }
         }
     }
-    val colorsCard: @Composable () -> Unit = {
-        SettingCard(t("ألوان التطبيق", "App colors"), Icons.Default.Palette) {
-            Label(t("الثيمات الجاهزة", "Ready-made themes"))
-            PaletteGrid(paletteId, ar) { vm.setPalette(it) }
-            androidx.compose.material3.HorizontalDivider(color = Stroke)
-            Label(t("أنشئ ألوانك الخاصة", "Create your own colors"))
-            OutlinedTextField(
-                value = customAccent,
-                onValueChange = { customAccent = it.filter { c -> c.isDigit() || c.lowercaseChar() in 'a'..'f' }.take(6).uppercase() },
-                label = { Text(t("اللون الرئيسي HEX", "Accent color HEX")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = customBackground,
-                onValueChange = { customBackground = it.filter { c -> c.isDigit() || c.lowercaseChar() in 'a'..'f' }.take(6).uppercase() },
-                label = { Text(t("لون الخلفية HEX", "Background color HEX")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TextButton(
-                onClick = {
-                    if (customAccent.length == 6 && customBackground.length == 6) {
-                        vm.setPalette(customPaletteId(customAccent, customBackground))
-                    } else vm.message.value = t("أدخل 6 رموز HEX لكل لون", "Enter 6 HEX digits for each color")
-                },
-            ) { Text(t("تطبيق وحفظ الثيم", "Apply and save theme")) }
-        }
-    }
     val styleCard: @Composable () -> Unit = {
         SettingCard(t("شكل الواجهات", "Interface style"), Icons.Default.Tune) {
             Label(when (uiStyle) {
@@ -352,6 +360,29 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 pick(store.language, "لشاشة البث المباشر فقط", "Live TV screen only", "Télévision en direct uniquement"), silver) {
                 store.silverLive = it
                 silver = it
+            }
+            Label(t("الألوان (للشكلين الكلاسيكي والأفقي)", "Colors (Classic and Horizon styles)"))
+            PaletteGrid(paletteId, ar) { vm.setPalette(it) }
+            androidx.compose.material3.HorizontalDivider(color = Stroke)
+            Label(t("أنشئ ألوانك الخاصة", "Create your own colors"))
+            OutlinedTextField(
+                value = customAccent,
+                onValueChange = { customAccent = it.filter { c -> c.isDigit() || c.lowercaseChar() in 'a'..'f' }.take(6).uppercase() },
+                label = { Text(t("اللون الرئيسي HEX", "Accent color HEX")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().dpadExit(),
+            )
+            OutlinedTextField(
+                value = customBackground,
+                onValueChange = { customBackground = it.filter { c -> c.isDigit() || c.lowercaseChar() in 'a'..'f' }.take(6).uppercase() },
+                label = { Text(t("لون الخلفية HEX", "Background color HEX")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().dpadExit(),
+            )
+            Chip(t("تطبيق وحفظ الثيم", "Apply and save theme"), false) {
+                if (customAccent.length == 6 && customBackground.length == 6) {
+                    vm.setPalette(customPaletteId(customAccent, customBackground))
+                } else vm.message.value = t("أدخل 6 رموز HEX لكل لون", "Enter 6 HEX digits for each color")
             }
         }
     }
@@ -426,15 +457,15 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             var textDraft by remember { mutableStateOf(UiScale.text) }
             var iconDraft by remember { mutableStateOf(UiScale.icons) }
             var boxDraft by remember { mutableStateOf(UiScale.boxes) }
-            Label(t("كل منزلق مستقل. يُطبَّق التغيير عند رفع إصبعك.", "Each slider is independent. The change applies when you release it."))
+            Label(t("بالريموت: اختر الشريط ثم اضغط يمين أو يسار.", "Remote: select a slider, then press left or right."))
             ScaleSlider(t("النص", "Text"), textDraft, { textDraft = it }) { UiScale.setText(textDraft, store) }
             ScaleSlider(t("الصور والأيقونات", "Images and icons"), iconDraft, { iconDraft = it }) { UiScale.setIcons(iconDraft, store) }
             ScaleSlider(t("المربعات والبطاقات", "Boxes and cards"), boxDraft, { boxDraft = it }) { UiScale.setBoxes(boxDraft, store) }
             ScalePreview(textDraft, iconDraft, boxDraft, t("نص تجريبي Aa", "Sample text Aa"))
-            TextButton(onClick = {
+            Chip(t("إعادة الضبط إلى الافتراضي", "Reset to defaults"), false) {
                 UiScale.reset(store)
                 textDraft = UiScale.DEFAULT_TEXT; iconDraft = UiScale.DEFAULT_ICON; boxDraft = UiScale.DEFAULT_BOX
-            }) { Text(t("إعادة الضبط إلى الافتراضي", "Reset to defaults")) }
+            }
         }
     }
     val translateCard: @Composable () -> Unit = {
@@ -467,11 +498,13 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 onValueChange = { translateEmail = it; store.translateEmail = it },
                 singleLine = true,
                 label = { Text(t("بريدك الإلكتروني (لحصة ترجمة أكبر)", "Your e-mail (larger translation quota)")) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().dpadExit(),
             )
         }
     }
     val generalCard: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        languageCard()
         SettingCard(t("عام", "General"), Icons.Default.Settings) {
             ToggleRow(t("التحديث التلقائي من السيرفر", "Auto-update from server"), null, autoUpdate) {
                 autoUpdate = it; store.autoUpdate = it
@@ -503,8 +536,9 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
                 onValueChange = { ua = it; store.userAgent = it.trim().ifEmpty { DEFAULT_UA } },
                 label = { Text(stringResourceUa()) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().dpadExit(),
             )
+        }
         }
     }
     val aboutCard: @Composable () -> Unit = {
@@ -526,28 +560,24 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 520.dp
             val entries = listOf(
-                Triple("language", t("اللغة", "Language"), Icons.Default.Language),
-                Triple("colors", t("ألوان التطبيق", "App colors"), Icons.Default.Palette),
+                Triple("general", t("إعدادات عامة", "General"), Icons.Default.Settings),
                 Triple("layout", t("شكل الواجهات", "Interface style"), Icons.Default.Tune),
                 Triple("default", t("المشغّل الافتراضي", "Default player"), Icons.Default.SmartDisplay),
                 Triple("player", t("إعدادات المشغّل", "Player settings"), Icons.Default.Tune),
                 Triple("performance", t("الأداء", "Performance"), Icons.Default.Speed),
                 Triple("subtitles", t("الترجمة", "Subtitles"), Icons.Default.Subtitles),
                 Triple("size", t("حجم الواجهة", "Interface size"), Icons.Default.FormatSize),
-                Triple("general", t("إعدادات عامة", "General"), Icons.Default.Settings),
                 Triple("about", t("حول التطبيق", "About"), Icons.Default.Info),
             )
             val selectedContent: @Composable () -> Unit = when (selectedSection) {
-                "colors" -> colorsCard
                 "layout" -> styleCard
                 "default" -> defaultPlayerCard
                 "player" -> playerCard
                 "performance" -> performanceCard
                 "subtitles" -> translateCard
                 "size" -> sizeCard
-                "general" -> generalCard
                 "about" -> aboutCard
-                else -> languageCard
+                else -> generalCard
             }
             if (uiStyle != "classic") {
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

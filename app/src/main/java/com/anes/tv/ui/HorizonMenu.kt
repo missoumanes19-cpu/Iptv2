@@ -53,7 +53,7 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 (listOf(live) + sections).forEachIndexed { i, tile ->
-                    TvCard(tile.onClick, Modifier.weight(1f).height(height), shape = RoundedCornerShape(if (compact) 10.dp else 18.dp)) {
+                    TvCard(tile.onClick, (if (tile.home == LastSection.value) Modifier.homeFocus() else Modifier).weight(1f).height(height), shape = RoundedCornerShape(if (compact) 10.dp else 18.dp)) {
                         Image(painterResource(covers[i]), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .43f to Color.Transparent, 1f to menuBg)))
                         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 10.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {

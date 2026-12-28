@@ -78,6 +78,8 @@ class VlcPlayerActivity : ComponentActivity() {
     private var playing by mutableStateOf(true)
     private var favorite by mutableStateOf(false)
     private var epg by mutableStateOf("")
+    private var guide by mutableStateOf<List<Triple<String, Long, Long>>>(emptyList())
+    private var listOpen by mutableStateOf(false)
     private var position by mutableLongStateOf(0L)
     private var duration by mutableLongStateOf(0L)
     private val epgApi by lazy { XtreamApi(buildHttpClient(store), DiskCache(File(cacheDir, "http"))) }
@@ -152,14 +154,15 @@ class VlcPlayerActivity : ComponentActivity() {
     private fun loadEpg(ch: Channel) {
         epgJob?.cancel()
         epg = ""
+        guide = emptyList()
         if (ch.kind != Kind.LIVE) return
         val profile = store.profiles().firstOrNull { it.key == store.activeKey } ?: return
         if (profile.type != ProfileType.XTREAM || !ch.url.startsWith(profile.host)) return
         epgJob = lifecycleScope.launch {
             try {
                 val now = System.currentTimeMillis() / 1000
-                epg = epgApi.shortEpg(profile.host, profile.user, profile.pass, ch.id)
-                    .filter { it.endSec > now }.take(2).joinToString("  •  ") { it.title }
+                guide = epgApi.shortEpg(profile.host, profile.user, profile.pass, ch.id)
+                    .filter { it.endSec > now }.take(2).map { Triple(it.title, it.startSec, it.endSec) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -183,6 +186,20 @@ class VlcPlayerActivity : ComponentActivity() {
             ) { dialog, which ->
                 if (audio) player.setAudioTrack(tracks[which].id) else player.setSpuTrack(tracks[which].id)
                 dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun liveMenu() {
+        val ar = store.language == "ar"
+        val items = if (ar) arrayOf("الصوت", "الترجمة", "حجم الصورة") else arrayOf("Audio", "Subtitles", "Picture size")
+        AlertDialog.Builder(this)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> chooseTrack(audio = true)
+                    1 -> chooseTrack(audio = false)
+                    else -> cycleAspect()
+                }
             }
             .show()
     }
@@ -305,7 +322,7 @@ class VlcPlayerActivity : ComponentActivity() {
         hideJob?.cancel()
         hideJob = lifecycleScope.launch {
             delay(5000)
-            if (!failed) barVisible = false
+            if (!failed && !listOpen) barVisible = false
         }
     }
 
@@ -317,6 +334,14 @@ class VlcPlayerActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (queue.isEmpty() || event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+        if (current.kind == Kind.LIVE && !listOpen && !failed) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> { open(index - 1); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { open(index + 1); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                    if (!barVisible) { listOpen = true; showBar(); return true }
+            }
+        }
         when (event.keyCode) {
             KeyEvent.KEYCODE_MEDIA_RECORD -> toggleRecording()
             KeyEvent.KEYCODE_CHANNEL_UP -> open(index + 1)
@@ -348,7 +373,7 @@ class VlcPlayerActivity : ComponentActivity() {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
-                    detectTapGestures { if (barVisible && !failed) barVisible = false else showBar() }
+                    detectTapGestures { if (barVisible && !failed) { barVisible = false; listOpen = false } else showBar() }
                 },
             ) {
                 AndroidView(factory = { video }, modifier = Modifier.fillMaxSize())
@@ -361,6 +386,24 @@ class VlcPlayerActivity : ComponentActivity() {
     @Composable
     private fun Controls(ar: Boolean) {
         val live = current.kind == Kind.LIVE
+        if (live) {
+            val nowSec = System.currentTimeMillis() / 1000
+            val first = guide.getOrNull(0)
+            val second = guide.getOrNull(1)
+            val progress = if (first == null) 0f else (nowSec - first.second).toFloat() / (first.third - first.second).coerceAtLeast(1L)
+            com.anes.tv.ui.LiveOverlay(
+                store.language, queue, index,
+                com.anes.tv.ui.LiveEpg(first?.first, first?.second, first?.third, second?.first, second?.second, progress),
+                favorite, listOpen,
+                onExit = { finish() },
+                onRecord = { toggleRecording() },
+                onFavorite = { showBar(); favorite = store.toggleFavorite(current) },
+                onSettings = { showBar(); liveMenu() },
+                onToggleList = { listOpen = !listOpen; showBar() },
+                onPick = { listOpen = false; open(it) },
+            )
+            return
+        }
         val recording = com.anes.tv.features.Recorder.recording
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -421,7 +464,8 @@ class VlcPlayerActivity : ComponentActivity() {
                     Text(if (live) t("مباشر", "LIVE") else clock((duration - position).coerceAtLeast(0)), color = Color.White, fontSize = 13.sp)
                 }
                 CompositionLocalProvider(LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
+                        if (current.kind == Kind.SERIES) Action(Icons.AutoMirrored.Filled.ListIcon, t("الأجزاء", "Episodes"), act { chooseChannel() })
                         if (live) Action(Icons.AutoMirrored.Filled.ListIcon, t("القنوات", "Channels"), act { chooseChannel() })
                         else if (index < queue.lastIndex) Action(Icons.Filled.SkipNext, if (current.kind == Kind.SERIES) t("الحلقة التالية", "Next episode") else t("التالي", "Next"), act { open(index + 1) })
                         Action(Icons.Filled.Audiotrack, t("الصوت", "Audio"), act { chooseTrack(audio = true) })

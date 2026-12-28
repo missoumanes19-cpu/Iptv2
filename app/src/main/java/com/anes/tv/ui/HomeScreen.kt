@@ -175,6 +175,7 @@ internal class Tile(
     val big: Boolean = false,
     val flat: Boolean = false,
     val hue: Int = -1,
+    val home: HomeSection? = null,
     val onClick: () -> Unit,
 )
 
@@ -200,9 +201,9 @@ private fun HomeMenu(
         try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty() } catch (e: Exception) { "" }
     }
 
-    val live = Tile(Icons.Outlined.LiveTv, stringResource(R.string.tab_live), big = true, hue = 265) { go(HomeSection.LIVE, CAT_ALL) }
-    val movies = Tile(Icons.Outlined.Movie, stringResource(R.string.tab_movies)) { go(HomeSection.MOVIES, CAT_ALL) }
-    val series = Tile(Icons.Outlined.VideoLibrary, stringResource(R.string.tab_series)) { go(HomeSection.SERIES, CAT_ALL) }
+    val live = Tile(Icons.Outlined.LiveTv, stringResource(R.string.tab_live), big = true, hue = 265, home = HomeSection.LIVE) { LastSection.value = HomeSection.LIVE; go(HomeSection.LIVE, CAT_ALL) }
+    val movies = Tile(Icons.Outlined.Movie, stringResource(R.string.tab_movies), home = HomeSection.MOVIES) { LastSection.value = HomeSection.MOVIES; go(HomeSection.MOVIES, CAT_ALL) }
+    val series = Tile(Icons.Outlined.VideoLibrary, stringResource(R.string.tab_series), home = HomeSection.SERIES) { LastSection.value = HomeSection.SERIES; go(HomeSection.SERIES, CAT_ALL) }
     val favorites = Tile(Icons.Outlined.StarBorder, stringResource(R.string.tab_favorites)) { onFavLists() }
     val radioBig = Tile(Icons.Outlined.Radio, stringResource(R.string.tile_radio), hue = 200, onClick = onRadio)
     val server = Tile(Icons.Outlined.Storage, stringResource(R.string.tile_server), hue = 210, onClick = onServers)
@@ -323,6 +324,7 @@ private fun MenuTile(t: Tile, modifier: Modifier) {
     }
     BoxWithConstraints(
         modifier
+            .then(if (t.home == LastSection.value) Modifier.homeFocus() else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
             .background(fill)
@@ -635,7 +637,7 @@ private fun Panes(
                     itemsIndexed(shown) { i, ch ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val active = live && ch.favKey == cur?.favKey
-                            TvCard({ if (live && !active) selKey = ch.favKey else play(ch, i) }, Modifier.weight(1f).onFocusChanged { if (live && it.isFocused) selKey = ch.favKey }, selected = active, onLongClick = { itemEdit = ch }, shape = RoundedCornerShape(10.dp)) {
+                            TvCard({ if (live && !active) selKey = ch.favKey else play(ch, i) }, Modifier.weight(1f), selected = active, onLongClick = { itemEdit = ch }, shape = RoundedCornerShape(10.dp)) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 RemoteImage(ch.logo, Modifier.width(38.dp).height(if (live) 38.dp else 48.dp).clip(RoundedCornerShape(6.dp)), if (live) ContentScale.Fit else ContentScale.Crop, kindIcon(ch.kind))
                                 Text(ch.name, Modifier.weight(1f), color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -685,7 +687,7 @@ private fun Panes(
                 val on = cur != null && ch.favKey == cur.favKey
                 TvCard(
                     onClick = { if ((!wide && ch.kind != Kind.LIVE) || on) play(ch, i) else selKey = ch.favKey },
-                    modifier = Modifier.fillMaxWidth().height(54.dp).onFocusChanged { if (it.isFocused && ch.kind == Kind.LIVE) selKey = ch.favKey },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
                     onLongClick = { itemEdit = ch },
                     shape = RoundedCornerShape(12.dp),
                     background = if (on) Color(0x663A5273) else PanelBg,
