@@ -25,6 +25,8 @@ data class SimpleMatch(
     val round: String = "",
     val homeRecent: List<Recent> = emptyList(),
     val awayRecent: List<Recent> = emptyList(),
+    val homeLineup: Lineup? = null,
+    val awayLineup: Lineup? = null,
 )
 
 /** A match is "live" for this long after kick-off (play, stoppage and half-time). */
@@ -60,3 +62,6 @@ fun formatCountdown(ms: Long): String {
 
 /** A finished match seen earlier by the updater, from one team's side. */
 data class Recent(val date: String, val opponent: String, val scored: Int, val conceded: Int)
+
+data class Player(val number: Int, val name: String, val grid: String)
+data class Lineup(val formation: String, val players: List<Player>)

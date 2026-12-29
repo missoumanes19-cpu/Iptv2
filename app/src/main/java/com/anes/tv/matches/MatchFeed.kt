@@ -115,6 +115,15 @@ object MatchParser {
         }
     }
 
+    private fun lineup(o: JSONObject, name: String): Lineup? {
+        val l = o.optJSONObject(name) ?: return null
+        val a = l.optJSONArray("players") ?: return null
+        val players = (0 until a.length()).mapNotNull { i ->
+            a.optJSONObject(i)?.let { Player(it.optInt("n"), it.optString("name"), it.optString("grid")) }
+        }
+        return if (players.isEmpty()) null else Lineup(l.optString("formation"), players)
+    }
+
     private fun parseOne(o: JSONObject, defaultLeague: String, now: Long): SimpleMatch {
         val home = o.optString("homeTeam").ifEmpty { o.optString("team1") }.trim()
         val away = o.optString("awayTeam").ifEmpty { o.optString("team2") }.trim()
@@ -148,6 +157,8 @@ object MatchParser {
             round = o.optString("round"),
             homeRecent = recent(o, "homeRecent"),
             awayRecent = recent(o, "awayRecent"),
+            homeLineup = lineup(o, "homeLineup"),
+            awayLineup = lineup(o, "awayLineup"),
             homeLogo = o.optString("homeLogo"),
             awayLogo = o.optString("awayLogo"),
         )
