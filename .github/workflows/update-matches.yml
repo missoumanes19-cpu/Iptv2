@@ -1,0 +1,166 @@
+name: Update Matches JSON
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-matches
+
+jobs:
+  fetch-matches:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch matches and standings
+        env:
+          API_KEY: ${{ secrets.APIFOOTBALL_KEY }}
+          FD_KEY: ${{ secrets.FOOTBALLDATA_KEY }}
+          TZ_NAME: Africa/Algiers   # غيّرها إلى منطقتك
+        run: |
+          python3 - <<'EOF'
+          import json, os, time, datetime, urllib.request
+          from zoneinfo import ZoneInfo
+
+          def load(name, default):
+              return json.load(open(name, encoding="utf-8")) if os.path.exists(name) else default
+
+          # المباريات والتشكيلات من API-Football (100 طلب يوميا)
+          def api(path):
+              time.sleep(7)
+              req = urllib.request.Request("https://v3.football.api-sports.io/" + path,
+                                           headers={"x-apisports-key": os.environ["API_KEY"]})
+              d = json.load(urllib.request.urlopen(req, timeout=30))
+              if d.get("errors"):
+                  raise RuntimeError(str(d["errors"]))
+              return d["response"]
+
+          WANTED = {39, 45, 48, 528, 140, 143, 556, 1, 6, 4, 2, 3, 848}
+          tz = os.environ["TZ_NAME"]
+          today = datetime.datetime.now(ZoneInfo(tz)).date()
+          history = load("history.json", {})
+          previous = {m["id"]: m for m in load("matches.json", [])}
+          out, fetched = [], 0
+          try:
+              items = []
+              for d in (today, today + datetime.timedelta(days=1)):
+                  items += api(f"fixtures?date={d}&timezone={tz}")
+          except Exception as e:
+              print("fixtures:", e)
+              items = None   # يبقى الملف القديم
+
+          for item in items or []:
+              fix, league = item["fixture"], item["league"]
+              teams, goals = item["teams"], item["goals"]
+              if league["id"] not in WANTED:
+                  continue
+              short = fix["status"]["short"]
+              if short in ("1H", "HT", "2H", "ET", "BT", "P", "LIVE", "INT", "SUSP"):
+                  status = "LIVE"
+              elif short in ("FT", "AET", "PEN"):
+                  status = "FINISHED"
+              else:
+                  status = "UPCOMING"
+              home, away = str(teams["home"]["id"]), str(teams["away"]["id"])
+              if status == "FINISHED" and goals["home"] is not None:
+                  for me, other, mine, theirs in ((home, "away", "home", "away"), (away, "home", "away", "home")):
+                      rest = [r for r in history.get(me, []) if r["id"] != fix["id"]]
+                      rest.append({"id": fix["id"], "date": fix["date"][:10], "opponent": teams[other]["name"],
+                                   "scored": goals[mine], "conceded": goals[theirs]})
+                      history[me] = sorted(rest, key=lambda r: r["date"], reverse=True)[:5]
+
+              old = previous.get(str(fix["id"]), {})
+              lineups = {k: old[k] for k in ("homeLineup", "awayLineup") if k in old}
+              until = fix["timestamp"] - time.time()
+              if not lineups and -3 * 3600 < until < 3600 and fetched < 3:
+                  fetched += 1
+                  try:
+                      for l in api(f"fixtures/lineups?fixture={fix['id']}"):
+                          side = "homeLineup" if str(l["team"]["id"]) == home else "awayLineup"
+                          lineups[side] = {"formation": l.get("formation") or "", "players": [
+                              {"n": p["player"]["number"] or 0, "name": p["player"]["name"],
+                               "grid": p["player"].get("grid") or "1:1"} for p in l["startXI"]]}
+                  except Exception as e:
+                      print("lineups:", e)
+
+              out.append({
+                  **lineups,
+                  "id": str(fix["id"]),
+                  "league": league["name"],
+                  "homeTeam": teams["home"]["name"],
+                  "awayTeam": teams["away"]["name"],
+                  "homeLogo": teams["home"]["logo"] or "",
+                  "awayLogo": teams["away"]["logo"] or "",
+                  "startTimeMs": fix["timestamp"] * 1000,
+                  "date": fix["date"][:10],
+                  "matchTime": fix["date"][11:16],
+                  "status": status,
+                  "score": "vs" if status == "UPCOMING" else f"{goals['home'] or 0} - {goals['away'] or 0}",
+                  "venue": (fix.get("venue") or {}).get("name") or "",
+                  "round": league.get("round") or "",
+                  "homeRecent": history.get(home, []),
+                  "awayRecent": history.get(away, []),
+                  "channelName": "",
+                  "streamUrl": ""
+              })
+
+          # الترتيب والهدافون من football-data.org (10 طلبات في الدقيقة)
+          def fd(path):
+              time.sleep(7)   # 10 طلبات في الدقيقة
+              req = urllib.request.Request("https://api.football-data.org/v4/competitions/" + path,
+                                           headers={"X-Auth-Token": os.environ["FD_KEY"]})
+              return json.load(urllib.request.urlopen(req, timeout=30))
+
+          LEAGUES = [("PL", "الدوري الإنجليزي"), ("PD", "الدوري الإسباني"), ("CL", "دوري أبطال أوروبا"),
+                     ("WC", "كأس العالم"), ("EC", "كأس أمم أوروبا")]
+          saved = {l["id"]: l for l in load("standings.json", {"leagues": []})["leagues"]}
+
+          for code, name in LEAGUES:
+              entry = saved.get(code, {"id": code, "name": name})
+              saved[code] = entry
+              if time.time() - entry.get("updated", 0) < 6 * 3600:
+                  continue
+              try:
+                  d = fd(code + "/standings")
+                  entry["logo"] = d["competition"].get("emblem") or ""
+                  entry["groups"] = [{"name": g.get("group") or "", "rows": [
+                      {"rank": r["position"], "team": r["team"].get("shortName") or r["team"].get("name") or "",
+                       "logo": r["team"].get("crest") or "", "played": r["playedGames"],
+                       "diff": r["goalDifference"], "points": r["points"]} for r in g["table"]]}
+                      for g in d["standings"] if g.get("type") == "TOTAL"]
+                  entry.update(error="", updated=int(time.time()))
+              except Exception as e:
+                  entry["error"] = f"تعذر جلب الترتيب: {e}"
+                  print(name, e)
+                  continue
+              try:
+                  found = fd(code + "/scorers?limit=100")["scorers"]
+                  def top(key):
+                      best = sorted((p for p in found if p.get(key)), key=lambda p: -p[key])[:20]
+                      return [{"name": p["player"]["name"], "photo": "", "team": p["team"].get("name") or "",
+                               "teamLogo": p["team"].get("crest") or "", "value": p[key]} for p in best]
+                  entry["scorers"], entry["assists"] = top("goals"), top("assists")
+              except Exception as e:
+                  print(name, "scorers:", e)
+
+          with open("standings.json", "w", encoding="utf-8") as f:
+              json.dump({"leagues": [saved[c] for c, _ in LEAGUES]}, f, ensure_ascii=False)
+
+          with open("history.json", "w", encoding="utf-8") as f:
+              json.dump(history, f, ensure_ascii=False)
+          if items is not None:
+              with open("matches.json", "w", encoding="utf-8") as f:
+                  json.dump(out, f, ensure_ascii=False, indent=2)
+          EOF
+
+      - name: Commit updated files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -- *.json
+          git diff --staged --quiet || (git commit -m "chore: update matches" && git push)
