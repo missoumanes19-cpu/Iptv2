@@ -1,0 +1,44 @@
+[
+  {
+    "id": "1557542",
+    "league": "Premier League",
+    "homeTeam": "Hull City",
+    "awayTeam": "Leeds",
+    "homeLogo": "https://media.api-sports.io/football/teams/64.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/63.png",
+    "startTimeMs": 1798572600000,
+    "matchTime": "20:30",
+    "status": "UPCOMING",
+    "score": "vs",
+    "channelName": "",
+    "streamUrl": ""
+  },
+  {
+    "id": "1557546",
+    "league": "Premier League",
+    "homeTeam": "Tottenham",
+    "awayTeam": "Brighton",
+    "homeLogo": "https://media.api-sports.io/football/teams/47.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/51.png",
+    "startTimeMs": 1798572600000,
+    "matchTime": "20:30",
+    "status": "UPCOMING",
+    "score": "vs",
+    "channelName": "",
+    "streamUrl": ""
+  },
+  {
+    "id": "1557540",
+    "league": "Premier League",
+    "homeTeam": "Everton",
+    "awayTeam": "Manchester City",
+    "homeLogo": "https://media.api-sports.io/football/teams/45.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/50.png",
+    "startTimeMs": 1798575300000,
+    "matchTime": "21:15",
+    "status": "UPCOMING",
+    "score": "vs",
+    "channelName": "",
+    "streamUrl": ""
+  }
+]
