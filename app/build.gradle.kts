@@ -62,6 +62,7 @@ dependencies {
     implementation("org.videolan.android:libvlc-all:3.6.0")
     // LGPL-3.0 build only; deliberately do not use any *-gpl artifact.
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-svg:2.7.0")
 
     val media3 = "1.5.0"
     implementation("androidx.media3:media3-exoplayer:$media3")

@@ -32,6 +32,13 @@ private const val STANDINGS_URL = "https://raw.githubusercontent.com/missoumanes
 private fun JSONArray?.objects(): List<JSONObject> =
     if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
+/** Club crests may be SVG files. */
+@Composable
+internal fun crest(url: String) = coil.request.ImageRequest.Builder(LocalContext.current)
+    .data(url)
+    .decoderFactory(coil.decode.SvgDecoder.Factory())
+    .build()
+
 @Composable
 internal fun StandingsScreen(lang: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -98,9 +105,11 @@ internal fun StandingsScreen(lang: String, onBack: () -> Unit) {
                             val p = players[i]
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("${i + 1}", Modifier.width(28.dp))
-                                AsyncImage(p.optString("photo"), null, Modifier.size(40.dp).clip(CircleShape))
+                                if (p.optString("photo").isNotEmpty()) {
+                                    AsyncImage(p.optString("photo"), null, Modifier.size(40.dp).clip(CircleShape))
+                                }
                                 Text(p.optString("name"), Modifier.weight(1f))
-                                AsyncImage(p.optString("teamLogo"), null, Modifier.size(28.dp))
+                                AsyncImage(crest(p.optString("teamLogo")), null, Modifier.size(28.dp))
                                 Text(p.optString("value"), style = MaterialTheme.typography.titleMedium)
                             }
                         }
@@ -116,7 +125,7 @@ internal fun StandingsScreen(lang: String, onBack: () -> Unit) {
 private fun LeagueRow(modifier: Modifier, league: JSONObject, onClick: () -> Unit) {
     androidx.compose.material3.Card(onClick = onClick, modifier = modifier) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(league.optString("logo"), null, Modifier.size(32.dp))
+            AsyncImage(crest(league.optString("logo")), null, Modifier.size(32.dp))
             Spacer(Modifier.width(10.dp))
             Text(league.optString("name"))
         }
@@ -127,7 +136,7 @@ private fun LeagueRow(modifier: Modifier, league: JSONObject, onClick: () -> Uni
 private fun Line(rank: String, logo: String, team: String, played: String, diff: String, points: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(rank, Modifier.width(28.dp))
-        AsyncImage(logo, null, Modifier.size(26.dp))
+        AsyncImage(crest(logo), null, Modifier.size(26.dp))
         Spacer(Modifier.width(8.dp))
         Text(team, Modifier.weight(1f), maxLines = 1)
         Text(played, Modifier.width(40.dp))

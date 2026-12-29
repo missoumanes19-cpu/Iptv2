@@ -419,7 +419,7 @@ private fun MatchDetails(m: SimpleMatch, lang: String, onClose: () -> Unit) {
 private fun TeamSide(name: String, logo: String, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (logo.isNotEmpty()) {
-            coil.compose.AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(30.dp))
+            coil.compose.AsyncImage(model = crest(logo), contentDescription = null, modifier = Modifier.size(30.dp))
             Spacer(Modifier.height(4.dp))
         }
         Text(
