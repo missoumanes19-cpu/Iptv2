@@ -1,5 +1,125 @@
 [
   {
+    "homeLineup": {
+      "formation": "4-2-3-1",
+      "players": [
+        {
+          "n": 19,
+          "name": "K. Tzolakis",
+          "grid": "1:1"
+        },
+        {
+          "n": 15,
+          "name": "J. Egan",
+          "grid": "2:4"
+        },
+        {
+          "n": 6,
+          "name": "S. Ajayi",
+          "grid": "2:3"
+        },
+        {
+          "n": 17,
+          "name": "P. McNair",
+          "grid": "2:2"
+        },
+        {
+          "n": 3,
+          "name": "R. Giles",
+          "grid": "2:1"
+        },
+        {
+          "n": 25,
+          "name": "M. Crooks",
+          "grid": "3:2"
+        },
+        {
+          "n": 27,
+          "name": "R. Slater",
+          "grid": "3:1"
+        },
+        {
+          "n": 11,
+          "name": "J. Gelhardt",
+          "grid": "4:3"
+        },
+        {
+          "n": 10,
+          "name": "M. Belloumi",
+          "grid": "4:2"
+        },
+        {
+          "n": 7,
+          "name": "S. Thomas",
+          "grid": "4:1"
+        },
+        {
+          "n": 28,
+          "name": "Ilyas  Ansah",
+          "grid": "5:1"
+        }
+      ]
+    },
+    "awayLineup": {
+      "formation": "3-4-2-1",
+      "players": [
+        {
+          "n": 1,
+          "name": "J. Trafford",
+          "grid": "1:1"
+        },
+        {
+          "n": 6,
+          "name": "J. Rodon",
+          "grid": "2:3"
+        },
+        {
+          "n": 30,
+          "name": "N. Elvedi",
+          "grid": "2:2"
+        },
+        {
+          "n": 5,
+          "name": "T. Muharemović",
+          "grid": "2:1"
+        },
+        {
+          "n": 2,
+          "name": "J. Bogle",
+          "grid": "3:4"
+        },
+        {
+          "n": 4,
+          "name": "E. Ampadu",
+          "grid": "3:3"
+        },
+        {
+          "n": 22,
+          "name": "A. Tanaka",
+          "grid": "3:2"
+        },
+        {
+          "n": 24,
+          "name": "J. Justin",
+          "grid": "3:1"
+        },
+        {
+          "n": 8,
+          "name": "S. Longstaff",
+          "grid": "4:2"
+        },
+        {
+          "n": 19,
+          "name": "N. Okafor",
+          "grid": "4:1"
+        },
+        {
+          "n": 9,
+          "name": "D. Calvert-Lewin",
+          "grid": "5:1"
+        }
+      ]
+    },
     "id": "1557542",
     "league": "Premier League",
     "homeTeam": "Hull City",
@@ -7,17 +127,138 @@
     "homeLogo": "https://media.api-sports.io/football/teams/64.png",
     "awayLogo": "https://media.api-sports.io/football/teams/63.png",
     "startTimeMs": 1798572600000,
+    "date": "2026-12-29",
     "matchTime": "20:30",
     "status": "UPCOMING",
+    "score": "vs",
     "venue": "MKM Stadium",
     "round": "Regular Season - 18",
     "homeRecent": [],
     "awayRecent": [],
-    "score": "vs",
     "channelName": "",
     "streamUrl": ""
   },
   {
+    "homeLineup": {
+      "formation": "4-2-3-1",
+      "players": [
+        {
+          "n": 31,
+          "name": "A. Kinský",
+          "grid": "1:1"
+        },
+        {
+          "n": 23,
+          "name": "Pedro Porro",
+          "grid": "2:4"
+        },
+        {
+          "n": 6,
+          "name": "J. van Hecke",
+          "grid": "2:3"
+        },
+        {
+          "n": 37,
+          "name": "M. van de Ven",
+          "grid": "2:2"
+        },
+        {
+          "n": 3,
+          "name": "A. Robertson",
+          "grid": "2:1"
+        },
+        {
+          "n": 8,
+          "name": "C. Gallagher",
+          "grid": "3:2"
+        },
+        {
+          "n": 18,
+          "name": "Mateus Fernandes",
+          "grid": "3:1"
+        },
+        {
+          "n": 14,
+          "name": "A. Gray",
+          "grid": "4:3"
+        },
+        {
+          "n": 15,
+          "name": "L. Bergvall",
+          "grid": "4:2"
+        },
+        {
+          "n": 11,
+          "name": "M. Tel",
+          "grid": "4:1"
+        },
+        {
+          "n": 22,
+          "name": "Omar Marmoush",
+          "grid": "5:1"
+        }
+      ]
+    },
+    "awayLineup": {
+      "formation": "4-2-3-1",
+      "players": [
+        {
+          "n": 1,
+          "name": "B. Verbruggen",
+          "grid": "1:1"
+        },
+        {
+          "n": 24,
+          "name": "F. Kadıoğlu",
+          "grid": "2:4"
+        },
+        {
+          "n": 44,
+          "name": "L. Vušković",
+          "grid": "2:3"
+        },
+        {
+          "n": 4,
+          "name": "P. Struijk",
+          "grid": "2:2"
+        },
+        {
+          "n": 3,
+          "name": "J. Hadjam",
+          "grid": "2:1"
+        },
+        {
+          "n": 13,
+          "name": "P. Groß",
+          "grid": "3:2"
+        },
+        {
+          "n": 14,
+          "name": "José María Andrés Baixauli",
+          "grid": "3:1"
+        },
+        {
+          "n": 25,
+          "name": "D. Gómez",
+          "grid": "4:3"
+        },
+        {
+          "n": 8,
+          "name": "J. Hinshelwood",
+          "grid": "4:2"
+        },
+        {
+          "n": 29,
+          "name": "M. De Cuyper",
+          "grid": "4:1"
+        },
+        {
+          "n": 19,
+          "name": "C. Kostoulas",
+          "grid": "5:1"
+        }
+      ]
+    },
     "id": "1557546",
     "league": "Premier League",
     "homeTeam": "Tottenham",
@@ -25,13 +266,14 @@
     "homeLogo": "https://media.api-sports.io/football/teams/47.png",
     "awayLogo": "https://media.api-sports.io/football/teams/51.png",
     "startTimeMs": 1798572600000,
+    "date": "2026-12-29",
     "matchTime": "20:30",
     "status": "UPCOMING",
+    "score": "vs",
     "venue": "Tottenham Hotspur Stadium",
     "round": "Regular Season - 18",
     "homeRecent": [],
     "awayRecent": [],
-    "score": "vs",
     "channelName": "",
     "streamUrl": ""
   },
@@ -43,13 +285,147 @@
     "homeLogo": "https://media.api-sports.io/football/teams/45.png",
     "awayLogo": "https://media.api-sports.io/football/teams/50.png",
     "startTimeMs": 1798575300000,
+    "date": "2026-12-29",
     "matchTime": "21:15",
     "status": "UPCOMING",
+    "score": "vs",
     "venue": "Hill Dickinson Stadium",
     "round": "Regular Season - 18",
     "homeRecent": [],
     "awayRecent": [],
+    "channelName": "",
+    "streamUrl": ""
+  },
+  {
+    "id": "1557538",
+    "league": "Premier League",
+    "homeTeam": "Coventry",
+    "awayTeam": "Brentford",
+    "homeLogo": "https://media.api-sports.io/football/teams/1346.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/55.png",
+    "startTimeMs": 1798659000000,
+    "date": "2026-12-30",
+    "matchTime": "20:30",
+    "status": "UPCOMING",
     "score": "vs",
+    "venue": "Coventry Building Society Arena",
+    "round": "Regular Season - 18",
+    "homeRecent": [],
+    "awayRecent": [],
+    "channelName": "",
+    "streamUrl": ""
+  },
+  {
+    "id": "1557539",
+    "league": "Premier League",
+    "homeTeam": "Crystal Palace",
+    "awayTeam": "Bournemouth",
+    "homeLogo": "https://media.api-sports.io/football/teams/52.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/35.png",
+    "startTimeMs": 1798659000000,
+    "date": "2026-12-30",
+    "matchTime": "20:30",
+    "status": "UPCOMING",
+    "score": "vs",
+    "venue": "Selhurst Park",
+    "round": "Regular Season - 18",
+    "homeRecent": [],
+    "awayRecent": [],
+    "channelName": "",
+    "streamUrl": ""
+  },
+  {
+    "id": "1557541",
+    "league": "Premier League",
+    "homeTeam": "Fulham",
+    "awayTeam": "Arsenal",
+    "homeLogo": "https://media.api-sports.io/football/teams/36.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/42.png",
+    "startTimeMs": 1798659000000,
+    "date": "2026-12-30",
+    "matchTime": "20:30",
+    "status": "UPCOMING",
+    "score": "vs",
+    "venue": "Craven Cottage",
+    "round": "Regular Season - 18",
+    "homeRecent": [],
+    "awayRecent": [],
+    "channelName": "",
+    "streamUrl": ""
+  },
+  {
+    "id": "1557544",
+    "league": "Premier League",
+    "homeTeam": "Manchester United",
+    "awayTeam": "Sunderland",
+    "homeLogo": "https://media.api-sports.io/football/teams/33.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/746.png",
+    "startTimeMs": 1798659000000,
+    "date": "2026-12-30",
+    "matchTime": "20:30",
+    "status": "UPCOMING",
+    "score": "vs",
+    "venue": "Old Trafford",
+    "round": "Regular Season - 18",
+    "homeRecent": [],
+    "awayRecent": [],
+    "channelName": "",
+    "streamUrl": ""
+  },
+  {
+    "id": "1557545",
+    "league": "Premier League",
+    "homeTeam": "Newcastle",
+    "awayTeam": "Nottingham Forest",
+    "homeLogo": "https://media.api-sports.io/football/teams/34.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/65.png",
+    "startTimeMs": 1798659000000,
+    "date": "2026-12-30",
+    "matchTime": "20:30",
+    "status": "UPCOMING",
+    "score": "vs",
+    "venue": "St James' Park",
+    "round": "Regular Season - 18",
+    "homeRecent": [],
+    "awayRecent": [],
+    "channelName": "",
+    "streamUrl": ""
+  },
+  {
+    "id": "1557537",
+    "league": "Premier League",
+    "homeTeam": "Aston Villa",
+    "awayTeam": "Liverpool",
+    "homeLogo": "https://media.api-sports.io/football/teams/66.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/40.png",
+    "startTimeMs": 1798661700000,
+    "date": "2026-12-30",
+    "matchTime": "21:15",
+    "status": "UPCOMING",
+    "score": "vs",
+    "venue": "Villa Park",
+    "round": "Regular Season - 18",
+    "homeRecent": [],
+    "awayRecent": [],
+    "channelName": "",
+    "streamUrl": ""
+  },
+  {
+    "id": "1557543",
+    "league": "Premier League",
+    "homeTeam": "Ipswich",
+    "awayTeam": "Chelsea",
+    "homeLogo": "https://media.api-sports.io/football/teams/57.png",
+    "awayLogo": "https://media.api-sports.io/football/teams/49.png",
+    "startTimeMs": 1798661700000,
+    "date": "2026-12-30",
+    "matchTime": "21:15",
+    "status": "UPCOMING",
+    "score": "vs",
+    "venue": "Portman Road Stadium",
+    "round": "Regular Season - 18",
+    "homeRecent": [],
+    "awayRecent": [],
     "channelName": "",
     "streamUrl": ""
   }
