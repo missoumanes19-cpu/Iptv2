@@ -23,7 +23,7 @@ import java.time.format.DateTimeFormatter
  * Check the path on GitHub before shipping: the season folder changes each year.
  */
 const val DEFAULT_MATCH_SOURCE =
-    "https://raw.githubusercontent.com/openfootball/football.json/master/2025-26/es.1.json"
+    "https://raw.githubusercontent.com/missoumanes19-cpu/Iptv2/main/matches.json"
 
 object MatchParser {
     private val utcOffset = Regex("UTC\\s*([+-])\\s*(\\d{1,2})(?::?(\\d{2}))?", RegexOption.IGNORE_CASE)
@@ -95,6 +95,8 @@ object MatchParser {
                         awayScore = if (goals.isNull("away")) null else goals.getInt("away"),
                         minute = if (st.isNull("elapsed")) null else st.getInt("elapsed"),
                         phase = st.optString("short"),
+                        homeLogo = teams.getJSONObject("home").optString("logo"),
+                        awayLogo = teams.getJSONObject("away").optString("logo"),
                     )
                 )
             } catch (_: JSONException) {
@@ -102,6 +104,15 @@ object MatchParser {
             }
         }
         return out.sortedBy { it.startTimeMs }
+    }
+
+    private fun recent(o: JSONObject, name: String): List<Recent> {
+        val a = o.optJSONArray(name) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i ->
+            a.optJSONObject(i)?.let {
+                Recent(it.optString("date"), it.optString("opponent"), it.optInt("scored"), it.optInt("conceded"))
+            }
+        }
     }
 
     private fun parseOne(o: JSONObject, defaultLeague: String, now: Long): SimpleMatch {
@@ -114,6 +125,13 @@ object MatchParser {
         val local = Instant.ofEpochMilli(startMs).atZone(ZoneId.systemDefault())
         val id = o.optString("id").ifEmpty { sha1("$league|$home|$away|$startMs").take(16) }
 
+        val score = o.optString("score").split("-").map { it.trim().toIntOrNull() }
+        val phase = when (o.optString("status")) {
+            "LIVE" -> "LIVE"
+            "FINISHED" -> "FT"
+            else -> ""
+        }
+
         return SimpleMatch(
             id = id,
             league = league,
@@ -123,6 +141,15 @@ object MatchParser {
             time = local.format(hourMinute),
             startTimeMs = startMs,
             status = statusAt(startMs, now),
+            homeScore = score.getOrNull(0),
+            awayScore = score.getOrNull(1),
+            phase = phase,
+            venue = o.optString("venue"),
+            round = o.optString("round"),
+            homeRecent = recent(o, "homeRecent"),
+            awayRecent = recent(o, "awayRecent"),
+            homeLogo = o.optString("homeLogo"),
+            awayLogo = o.optString("awayLogo"),
         )
     }
 
@@ -154,29 +181,6 @@ class MatchRepository(context: Context, private val store: Store) {
     private val cacheFile = File(context.filesDir, "matches_cache.json")
     private val client by lazy { buildHttpClient(store) }
 
-    private val apiKey: String get() = ApiKey.value
-    val hasApiKey: Boolean get() = apiKey.isNotEmpty()
-
-    /** Today and tomorrow with scores: two requests of the daily quota. */
-    private fun fetchApi(): String {
-        val all = JSONArray()
-        val zone = ZoneId.systemDefault()
-        for (day in 0L..1L) {
-            val request = okhttp3.Request.Builder()
-                .url("https://v3.football.api-sports.io/fixtures?date=${LocalDate.now(zone).plusDays(day)}&timezone=${zone.id}")
-                .header("x-apisports-key", apiKey)
-                .build()
-            client.newCall(request).execute().use { r ->
-                val root = JSONObject(r.body?.string().orEmpty())
-                // Errors arrive as a non-empty object; success sends an empty array.
-                root.optJSONObject("errors")?.takeIf { it.length() > 0 }?.let { error(it.toString()) }
-                val part = root.getJSONArray("response")
-                for (i in 0 until part.length()) all.put(part.get(i))
-            }
-        }
-        return JSONObject().put("response", all).toString()
-    }
-
     /** The last successful schedule saved on the device. Empty when nothing was saved yet. */
     fun cached(): List<SimpleMatch> {
         if (!cacheFile.exists()) return emptyList()
@@ -189,14 +193,12 @@ class MatchRepository(context: Context, private val store: Store) {
 
     /** Downloads the schedule. Throws when the server is unreachable or the file has no usable match. */
     suspend fun refresh(url: String = DEFAULT_MATCH_SOURCE): List<SimpleMatch> {
-        if (apiKey.isNotEmpty()) {
-            // A day with none of the chosen competitions is a valid, empty result.
-            val body = fetchApi()
-            cacheFile.writeText(body)
-            return MatchParser.parse(body)
-        }
         val parsedUrl = url.toHttpUrlOrNull() ?: throw IllegalArgumentException("invalid url")
-        return saveIfValid(client.fetchText(parsedUrl))
+        // An empty list is valid here: a day without matches in the chosen competitions.
+        val body = client.fetchText(parsedUrl)
+        val list = MatchParser.parse(body)
+        cacheFile.writeText(body)
+        return list
     }
 
     /** Imports a JSON file picked from the phone. */

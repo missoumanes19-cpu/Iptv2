@@ -1,5 +1,7 @@
 package com.anes.tv.matches
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -97,6 +99,9 @@ fun MatchScheduleScreen(onBack: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf(MatchTab.TODAY) }
     var league by remember { mutableStateOf<String?>(null) }
+    var openedId by remember { mutableStateOf<String?>(null) }
+    // Looked up by id so the dialog follows score updates.
+    matches.firstOrNull { it.id == openedId }?.let { MatchDetails(it, lang) { openedId = null } }
     var alarmTick by remember { mutableIntStateOf(0) }
     var notifOk by remember { mutableStateOf(notificationsAllowed(ctx)) }
 
@@ -131,13 +136,13 @@ fun MatchScheduleScreen(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         matches = withContext(Dispatchers.IO) { repo.cached() }
-        if (matches.isEmpty() || repo.hasApiKey) refresh()
-        // Every 10 minutes, and only while a match should be playing, to spare the free quota.
+        refresh()
+        // Every 10 minutes, and only while a match should be playing, to save data.
         while (true) {
             delay(10 * 60_000L)
             val t = System.currentTimeMillis()
             val playing = matches.any { it.phase !in FINISHED_PHASES && t - it.startTimeMs in 0L..3 * 3_600_000L }
-            if (repo.hasApiKey && playing) refresh()
+            if (playing) refresh()
         }
     }
 
@@ -276,16 +281,7 @@ fun MatchScheduleScreen(onBack: () -> Unit) {
                                 alarmOn = alarmOn,
                                 canRemind = canRemind,
                                 onBell = { onBell(m) },
-                                onOpen = {
-                                    val q = android.net.Uri.encode("${m.homeTeam} vs ${m.awayTeam}")
-                                    try {
-                                        ctx.startActivity(
-                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=$q")),
-                                        )
-                                    } catch (_: android.content.ActivityNotFoundException) {
-                                        message = tr(lang, "لا يوجد متصفح", "Aucun navigateur", "No browser")
-                                    }
-                                },
+                                onOpen = { openedId = m.id },
                             )
                         }
                     }
@@ -330,14 +326,7 @@ private fun MatchCard(
             Spacer(Modifier.height(10.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    m.homeTeam,
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                TeamSide(m.homeTeam, m.homeLogo, Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(92.dp)) {
                     val scored = status != MatchStatus.UPCOMING && m.homeScore != null && m.awayScore != null
                     // Home is on the right in Arabic, so each number stays next to its team.
@@ -355,14 +344,7 @@ private fun MatchCard(
                     }
                     Text(played ?: if (scored) m.time else m.date, style = MaterialTheme.typography.labelSmall)
                 }
-                Text(
-                    m.awayTeam,
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                TeamSide(m.awayTeam, m.awayLogo, Modifier.weight(1f))
                 if (status == MatchStatus.UPCOMING) {
                     IconButton(onClick = onBell, enabled = alarmOn || canRemind) {
                         Icon(
@@ -375,6 +357,71 @@ private fun MatchCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MatchDetails(m: SimpleMatch, lang: String, onClose: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(m.league) },
+        text = {
+            Column(
+                Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TeamSide(m.homeTeam, m.homeLogo, Modifier.weight(1f))
+                    val score = if (m.homeScore != null && m.awayScore != null) "${m.homeScore} : ${m.awayScore}" else m.time
+                    Text(score, style = MaterialTheme.typography.headlineSmall)
+                    TeamSide(m.awayTeam, m.awayLogo, Modifier.weight(1f))
+                }
+                Text("${m.date}  ${m.time}")
+                if (m.round.isNotEmpty()) Text(m.round)
+                if (m.venue.isNotEmpty()) Text(m.venue)
+                listOf(m.homeTeam to m.homeRecent, m.awayTeam to m.awayRecent).forEach { (team, list) ->
+                    Text(tr(lang, "آخر نتائج $team", "Derniers résultats : $team", "Recent results: $team"), style = MaterialTheme.typography.titleSmall)
+                    if (list.isEmpty()) Text(tr(lang, "لا توجد نتائج محفوظة بعد", "Pas encore de résultats", "No saved results yet"))
+                    list.forEach { r ->
+                        val outcome = when {
+                            r.scored > r.conceded -> tr(lang, "فوز", "Victoire", "Won")
+                            r.scored < r.conceded -> tr(lang, "خسارة", "Défaite", "Lost")
+                            else -> tr(lang, "تعادل", "Nul", "Draw")
+                        }
+                        val goals = "${maxOf(r.scored, r.conceded)}-${minOf(r.scored, r.conceded)}"
+                        Text("$outcome $goals • ${r.opponent} • ${r.date}")
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text(tr(lang, "إغلاق", "Fermer", "Close")) } },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                val q = android.net.Uri.encode("${m.homeTeam} vs ${m.awayTeam}")
+                try {
+                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=$q")))
+                } catch (_: android.content.ActivityNotFoundException) {
+                }
+            }) { Text("Google") }
+        },
+    )
+}
+
+@Composable
+private fun TeamSide(name: String, logo: String, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (logo.isNotEmpty()) {
+            coil.compose.AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(44.dp))
+            Spacer(Modifier.height(4.dp))
+        }
+        Text(
+            name,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

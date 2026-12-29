@@ -19,6 +19,12 @@ data class SimpleMatch(
     val minute: Int? = null,
     /** API-Football short status (1H, HT, FT...). Empty for plain schedule files. */
     val phase: String = "",
+    val homeLogo: String = "",
+    val awayLogo: String = "",
+    val venue: String = "",
+    val round: String = "",
+    val homeRecent: List<Recent> = emptyList(),
+    val awayRecent: List<Recent> = emptyList(),
 )
 
 /** A match is "live" for this long after kick-off (play, stoppage and half-time). */
@@ -51,3 +57,6 @@ fun formatCountdown(ms: Long): String {
     val s = total % 60L
     return "%02d:%02d:%02d".format(java.util.Locale.US, h, m, s)
 }
+
+/** A finished match seen earlier by the updater, from one team's side. */
+data class Recent(val date: String, val opponent: String, val scored: Int, val conceded: Int)
