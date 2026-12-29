@@ -48,6 +48,7 @@ internal fun HorizonMenu(server: String?, live: Tile, actions: List<Tile>, secti
                 Text("ANES TV", color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 18.sp)
                 Text(server.orEmpty(), Modifier.weight(1f), color = menuAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 WeatherChip()
+                MatchesButton(menuAccent)
                 resume?.let { Shortcut(it, Icons.Outlined.Restore, if (compact) Modifier.size(46.dp) else Modifier.widthIn(max = available * .28f), compact) }
                 actions.forEachIndexed { i, t -> Shortcut(t, if (i == 0) Icons.Outlined.ManageSearch else Icons.Outlined.Tune, Modifier.size(46.dp), true) }
             }

@@ -114,6 +114,8 @@ fun MatchScheduleScreen(onBack: () -> Unit) {
             message = try {
                 matches = withContext(Dispatchers.IO) { repo.refresh() }
                 tr(lang, "تم تحديث الجدول", "Calendrier mis à jour", "Schedule updated")
+            } catch (e: IllegalStateException) {
+                e.message.orEmpty()
             } catch (_: Exception) {
                 tr(
                     lang,
@@ -129,8 +131,16 @@ fun MatchScheduleScreen(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         matches = withContext(Dispatchers.IO) { repo.cached() }
-        if (matches.isEmpty()) refresh()
+        if (matches.isEmpty() || repo.hasApiKey) refresh()
+        // Every 10 minutes, and only while a match should be playing, to spare the free quota.
+        while (true) {
+            delay(10 * 60_000L)
+            val t = System.currentTimeMillis()
+            val playing = matches.any { it.phase !in FINISHED_PHASES && t - it.startTimeMs in 0L..3 * 3_600_000L }
+            if (repo.hasApiKey && playing) refresh()
+        }
     }
+
 
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -266,6 +276,16 @@ fun MatchScheduleScreen(onBack: () -> Unit) {
                                 alarmOn = alarmOn,
                                 canRemind = canRemind,
                                 onBell = { onBell(m) },
+                                onOpen = {
+                                    val q = android.net.Uri.encode("${m.homeTeam} vs ${m.awayTeam}")
+                                    try {
+                                        ctx.startActivity(
+                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=$q")),
+                                        )
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        message = tr(lang, "لا يوجد متصفح", "Aucun navigateur", "No browser")
+                                    }
+                                },
                             )
                         }
                     }
@@ -275,6 +295,7 @@ fun MatchScheduleScreen(onBack: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MatchCard(
     m: SimpleMatch,
@@ -283,11 +304,13 @@ private fun MatchCard(
     alarmOn: Boolean,
     canRemind: Boolean,
     onBell: () -> Unit,
+    onOpen: () -> Unit,
 ) {
     val status = m.statusNow(now)
     val msLeft = m.startTimeMs - now
 
     Card(
+        onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
@@ -316,8 +339,21 @@ private fun MatchCard(
                     modifier = Modifier.weight(1f),
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(92.dp)) {
-                    Text(m.time, style = MaterialTheme.typography.headlineSmall)
-                    Text(m.date, style = MaterialTheme.typography.labelSmall)
+                    val scored = status != MatchStatus.UPCOMING && m.homeScore != null && m.awayScore != null
+                    // Home is on the right in Arabic, so each number stays next to its team.
+                    Text(
+                        if (scored) "${m.homeScore} - ${m.awayScore}" else m.time,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            textDirection = if (lang == "ar") androidx.compose.ui.text.style.TextDirection.Rtl
+                            else androidx.compose.ui.text.style.TextDirection.Ltr,
+                        ),
+                    )
+                    val played = when {
+                        status != MatchStatus.LIVE -> null
+                        m.phase == "HT" -> tr(lang, "استراحة", "Mi-temps", "Half-time")
+                        else -> m.minute?.let { "$it'" }
+                    }
+                    Text(played ?: if (scored) m.time else m.date, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
                     m.awayTeam,

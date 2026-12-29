@@ -13,6 +13,12 @@ data class SimpleMatch(
     val time: String,
     val startTimeMs: Long,
     val status: MatchStatus,
+    val homeScore: Int? = null,
+    val awayScore: Int? = null,
+    /** Minutes played, as last reported by the server */
+    val minute: Int? = null,
+    /** API-Football short status (1H, HT, FT...). Empty for plain schedule files. */
+    val phase: String = "",
 )
 
 /** A match is "live" for this long after kick-off (play, stoppage and half-time). */
@@ -27,7 +33,15 @@ fun statusAt(startMs: Long, nowMs: Long): MatchStatus = when {
     else -> MatchStatus.FINISHED
 }
 
-fun SimpleMatch.statusNow(nowMs: Long): MatchStatus = statusAt(startTimeMs, nowMs)
+val FINISHED_PHASES = setOf("FT", "AET", "PEN", "CANC", "ABD", "AWD", "WO")
+private val LIVE_PHASES = setOf("1H", "HT", "2H", "ET", "BT", "P", "LIVE", "INT", "SUSP")
+
+fun SimpleMatch.statusNow(nowMs: Long): MatchStatus = when (phase) {
+    in FINISHED_PHASES -> MatchStatus.FINISHED
+    in LIVE_PHASES -> MatchStatus.LIVE
+    "PST" -> MatchStatus.UPCOMING
+    else -> statusAt(startTimeMs, nowMs)
+}
 
 /** "HH:MM:SS" for the time left before kick-off. */
 fun formatCountdown(ms: Long): String {

@@ -103,7 +103,7 @@ fun AnesApp(vm: MainViewModel) {
             if (guide) GuideRail(rail, if (dest == Dest.HOME) guideSection.ordinalInRail() else -1)
             Box(Modifier.weight(1f).fillMaxHeight()) {
             when (dest) {
-                Dest.HOME -> HomeScreen(
+                Dest.HOME -> androidx.compose.runtime.CompositionLocalProvider(LocalOpenMatches provides { push(Dest.MATCHES) }) { HomeScreen(
                     vm,
                     onServers = { push(Dest.SERVERS) },
                     onSettings = { push(Dest.SETTINGS) },
@@ -116,7 +116,7 @@ fun AnesApp(vm: MainViewModel) {
                     onRadio = { push(Dest.RADIO) },
                     onFavLists = { push(Dest.CATEGORIES) },
                     forced = if (guide) guideSection else null,
-                )
+                ) }
                 Dest.SERVERS -> ServersScreen(
                     vm,
                     onBack = { pop() },
