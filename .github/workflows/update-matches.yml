@@ -151,6 +151,98 @@ jobs:
           with open("standings.json", "w", encoding="utf-8") as f:
               json.dump({"leagues": [saved[c] for c, _ in LEAGUES]}, f, ensure_ascii=False)
 
+          # ESPN (غير رسمي، دون مفتاح): أرشيف التشكيلات حتى 60 يوما
+          def espn(path):
+              time.sleep(1)
+              req = urllib.request.Request("https://site.api.espn.com/apis/site/v2/sports/soccer/" + path,
+                                           headers={"User-Agent": "Mozilla/5.0"})
+              return json.load(urllib.request.urlopen(req, timeout=30))
+
+          ESPN_LEAGUES = ["eng.1", "eng.fa", "eng.league_cup", "esp.1", "esp.copa_del_rey", "esp.super_cup",
+                          "uefa.champions", "uefa.europa", "uefa.europa.conf", "fifa.world", "caf.nations", "uefa.euro"]
+
+          def place(p):
+              a = (p.get("position") or {}).get("abbreviation", "")
+              base, _, side = a.partition("-")
+              row = (1 if base == "G" else 2 if base in ("CD", "LB", "RB", "D", "SW", "LCB", "RCB", "CB")
+                     else 3 if base in ("DM", "LWB", "RWB") else 5 if base == "AM"
+                     else 6 if base in ("F", "CF", "ST", "LW", "RW", "LF", "RF") else 4)
+              col = 1 if base.startswith("L") else 5 if base.startswith("R") else {"L": 2, "R": 4}.get(side, 3)
+              return row, col
+
+          def lineup(r):
+              starters = sorted((p for p in r.get("roster", []) if p.get("starter")), key=place)
+              if not starters:
+                  return None
+              return {"formation": r.get("formation") or "", "players": [
+                  {"n": int(p.get("jersey") or 0), "name": p["athlete"]["displayName"],
+                   "grid": f"{place(p)[0]}:{place(p)[1]}"} for p in starters]}
+
+          archive = {m["id"]: m for m in load("lineups.json", [])}
+          budget = 80   # ملخصات لكل تشغيل
+          first = today - datetime.timedelta(days=60 if len(archive) < 50 else 3)
+          span = f"{first:%Y%m%d}-{today + datetime.timedelta(days=1):%Y%m%d}"
+          for slug in ESPN_LEAGUES:
+              try:
+                  board = espn(f"{slug}/scoreboard?dates={span}&limit=500")
+              except Exception as e:
+                  print("espn", slug, e)
+                  continue
+              league = (board.get("leagues") or [{}])[0].get("name", slug)
+              for ev in sorted(board.get("events", []), key=lambda x: x["date"], reverse=True):
+                  key = "espn" + ev["id"]
+                  start = datetime.datetime.fromisoformat(ev["date"].replace("Z", "+00:00"))
+                  state = ev["status"]["type"]["state"]
+                  if key in archive:
+                      known = archive[key]
+                      if known["status"] == "FINISHED":
+                          continue
+                  if state == "pre" and start.timestamp() - time.time() > 3600:
+                      continue
+                  if budget <= 0:
+                      break
+                  budget -= 1
+                  try:
+                      d = espn(f"{slug}/summary?event={ev['id']}")
+                      sides = {r.get("homeAway"): r for r in d.get("rosters", [])}
+                      both = {k: lineup(sides[k]) for k in ("home", "away") if k in sides}
+                      if not any(both.values()):
+                          continue
+                      teams = {c["homeAway"]: c for c in ev["competitions"][0]["competitors"]}
+                      local = start.astimezone(ZoneInfo(tz))
+                      archive[key] = {
+                          "id": key, "league": league,
+                          "homeTeam": teams["home"]["team"]["displayName"],
+                          "awayTeam": teams["away"]["team"]["displayName"],
+                          "homeLogo": teams["home"]["team"].get("logo", ""),
+                          "awayLogo": teams["away"]["team"].get("logo", ""),
+                          "startTimeMs": int(start.timestamp() * 1000),
+                          "date": str(local.date()), "matchTime": f"{local:%H:%M}",
+                          "status": "FINISHED" if state == "post" else "LIVE" if state == "in" else "UPCOMING",
+                          "score": "vs" if state == "pre" else f"{teams['home'].get('score', 0)} - {teams['away'].get('score', 0)}",
+                          "homeLineup": both.get("home"), "awayLineup": both.get("away"),
+                      }
+                  except Exception as e:
+                      print("espn summary", ev.get("id"), e)
+
+          limit = (time.time() - 60 * 86400) * 1000
+          recent = sorted((m for m in archive.values() if m["startTimeMs"] > limit),
+                          key=lambda m: m["startTimeMs"], reverse=True)
+          with open("lineups.json", "w", encoding="utf-8") as f:
+              json.dump(recent, f, ensure_ascii=False, separators=(",", ":"))
+
+          # إكمال تشكيلات مباريات اليوم إن لم يعطها API-Football
+          def same(a, b):
+              a, b = a.lower(), b.lower()
+              return a in b or b in a
+          for m in out:
+              if not m.get("homeLineup"):
+                  for x in recent:
+                      if (x["date"] == m["date"] and same(x["homeTeam"], m["homeTeam"])
+                              and same(x["awayTeam"], m["awayTeam"])):
+                          m["homeLineup"], m["awayLineup"] = x["homeLineup"], x["awayLineup"]
+                          break
+
           with open("history.json", "w", encoding="utf-8") as f:
               json.dump(history, f, ensure_ascii=False)
           if items is not None:
