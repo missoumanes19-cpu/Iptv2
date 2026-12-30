@@ -120,12 +120,17 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import android.util.TypedValue
 import com.anes.tv.data.Channel
+import com.anes.tv.data.ChannelCategory
 import com.anes.tv.data.DiskCache
 import com.anes.tv.data.EpgItem
 import com.anes.tv.data.Kind
 import com.anes.tv.data.ProfileType
 import com.anes.tv.data.Store
+import com.anes.tv.data.SmartClassifier
 import com.anes.tv.data.XtreamApi
+import com.anes.tv.matches.MatchRepository
+import com.anes.tv.matches.SimpleMatch
+import com.anes.tv.matches.statusNow
 import com.anes.tv.data.buildHttpClient
 import com.anes.tv.ui.AnesTheme
 import com.anes.tv.ui.Gold
@@ -166,6 +171,9 @@ class PlayerActivity : ComponentActivity() {
     private var resize by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
     private var speed by mutableFloatStateOf(1f)
     private var epg by mutableStateOf<List<EpgItem>>(emptyList())
+    private var matchCache by mutableStateOf<List<SimpleMatch>>(emptyList())
+    private var lineupMatch by mutableStateOf<SimpleMatch?>(null)
+    private var matchLoadJob: Job? = null
     private var tracks by mutableStateOf(Tracks.EMPTY)
     private var tracksDialog by mutableStateOf<Int?>(null)
     private var isFav by mutableStateOf(false)
@@ -200,7 +208,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        queue = PlaybackQueue.items
+        SmartClassifier.loadDictionary(this)
+        queue = PlaybackQueue.items.map(SmartClassifier::classify)
         startSubs = PlaybackQueue.pendingSubtitles
         PlaybackQueue.pendingSubtitles = emptyList()
         if (queue.isEmpty()) {
@@ -243,6 +252,7 @@ class PlayerActivity : ComponentActivity() {
 
         com.anes.tv.ui.UiScale.load(store)
         setContent { AnesTheme(store.paletteId, store.uiStyle) { PlayerUi() } }
+        if (current.kind == Kind.LIVE && current.category == ChannelCategory.SPORTS) loadMatchSchedule()
         if (ongoing == null) {
             play(index)
         } else {
@@ -488,9 +498,14 @@ class PlayerActivity : ComponentActivity() {
         retries = 0
         error = null
         epg = emptyList()
+        lineupMatch = null
+        updateLineupMatch(ch, matchCache)
         positionMs = 0
         durationMs = 0
         val ch = current
+        if (ch.kind == Kind.LIVE && ch.category == ChannelCategory.SPORTS && matchCache.isEmpty() && matchLoadJob?.isActive != true) {
+            loadMatchSchedule()
+        }
         store.addHistory(ch)
         isFav = store.favorites().any { it.favKey == ch.favKey }
 
@@ -554,6 +569,49 @@ class PlayerActivity : ComponentActivity() {
         showControls()
     }
 
+    /** Loads the cached fixtures immediately, then refreshes them in the background. */
+    private fun loadMatchSchedule() {
+        matchLoadJob?.cancel()
+        matchLoadJob = lifecycleScope.launch {
+            val repo = MatchRepository(applicationContext, store)
+            val cached = withContext(Dispatchers.IO) { repo.cached() }
+            matchCache = cached
+            if (queue.isNotEmpty()) updateLineupMatch(current, cached)
+            val fresh = try {
+                withContext(Dispatchers.IO) { repo.refresh() }
+            } catch (_: Exception) {
+                null
+            }
+            if (fresh != null) {
+                matchCache = fresh
+                if (queue.isNotEmpty()) updateLineupMatch(current, fresh)
+            }
+        }
+    }
+
+    /** Never attach a football lineup to a non-sports channel or an unrelated match. */
+    private fun updateLineupMatch(ch: Channel, matches: List<SimpleMatch>) {
+        if (ch.kind != Kind.LIVE || ch.category != ChannelCategory.SPORTS) {
+            lineupMatch = null
+            return
+        }
+        val candidates = matches.filter { it.homeLineup != null || it.awayLineup != null }
+        if (candidates.isEmpty()) { lineupMatch = null; return }
+        fun norm(value: String): String = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val contextText = norm(buildString {
+            append(ch.name).append(' ').append(ch.group).append(' ')
+            epg.firstOrNull()?.let { append(it.title) }
+        })
+        val exact = candidates.firstOrNull { m ->
+            val home = norm(m.homeTeam)
+            val away = norm(m.awayTeam)
+            home.length >= 3 && away.length >= 3 && contextText.contains(home) && contextText.contains(away)
+        }
+        val live = candidates.filter { it.statusNow(System.currentTimeMillis()) == com.anes.tv.matches.MatchStatus.LIVE }
+        lineupMatch = exact ?: live.singleOrNull()
+    }
+
     private fun savePosition() {
         if (!::player.isInitialized || queue.isEmpty()) return
         val d = player.duration
@@ -569,7 +627,7 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val items = epgApi.shortEpg(profile.host, profile.user, profile.pass, ch.id)
-                if (current.id == ch.id) epg = items
+                if (current.id == ch.id) { epg = items; updateLineupMatch(ch, matchCache) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1413,6 +1471,9 @@ class PlayerActivity : ComponentActivity() {
             liveTranslation = liveEnabled,
             series = current.kind == Kind.SERIES,
             clean = store.cleanPicture,
+            lineupEnabled = current.kind == Kind.LIVE && current.category == ChannelCategory.SPORTS,
+            lineupMatch = lineupMatch,
+            lineupCandidates = matchCache.filter { it.homeLineup != null || it.awayLineup != null },
         )
         val actions = ChromeActions(
             onTogglePlay = { togglePlay() },

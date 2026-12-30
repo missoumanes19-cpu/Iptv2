@@ -45,6 +45,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import com.anes.tv.data.Channel
 import com.anes.tv.data.Store
+import com.anes.tv.matches.SimpleMatch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -80,6 +81,9 @@ class ChromeData(
     /** The queue holds the episodes of a series. */
     val series: Boolean = false,
     val clean: Boolean = false,
+    val lineupEnabled: Boolean = false,
+    val lineupMatch: SimpleMatch? = null,
+    val lineupCandidates: List<SimpleMatch> = emptyList(),
 )
 
 /** What the overlay asks the player to do. */
@@ -164,6 +168,9 @@ fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Mo
                 LiveEpg(d.nowTitle, d.nowStart, d.nowEnd, d.nextTitle, d.nextStart, d.epgFrac),
                 d.favorite, d.showSide, a.onExit, a.onRecord, a.onFavorite, a.onSettings, a.onChannels, a.onPlayIndex,
                 onClean = a.onClean,
+                lineupEnabled = d.lineupEnabled,
+                lineupMatch = d.lineupMatch,
+                lineupCandidates = d.lineupCandidates,
             )
         } else if (d.controlStyle == "premium") {
             if (visible) androidx.compose.runtime.CompositionLocalProvider(LocalUiStyle provides "premium", LocalPalette provides premiumPalette) {
