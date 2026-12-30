@@ -88,6 +88,7 @@ class ChromeData(
 
 /** What the overlay asks the player to do. */
 class ChromeActions(
+    val onLineupOpen: () -> Unit = {},
     val onTogglePlay: () -> Unit,
     val onSeek: (Long) -> Unit,
     val onPrev: () -> Unit,
@@ -161,6 +162,11 @@ internal fun RecordDot(onClick: () -> Unit) {
 @Composable
 fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
+        // Kept outside the auto-hiding controls so the panel stays until it is closed.
+        var lineupOpen by androidx.compose.runtime.remember(d.curIndex) { androidx.compose.runtime.mutableStateOf(false) }
+        if (lineupOpen && d.live && d.lineupEnabled) {
+            LineupDialog(d.lang, d.channels.getOrNull(d.curIndex)?.favKey.toString(), d.lineupMatch, d.lineupCandidates) { lineupOpen = false }
+        }
         if (d.live) {
             // One overlay for live channels in every control style; films and series keep theirs.
             if (visible) LiveOverlay(
@@ -169,8 +175,7 @@ fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Mo
                 d.favorite, d.showSide, a.onExit, a.onRecord, a.onFavorite, a.onSettings, a.onChannels, a.onPlayIndex,
                 onClean = a.onClean,
                 lineupEnabled = d.lineupEnabled,
-                lineupMatch = d.lineupMatch,
-                lineupCandidates = d.lineupCandidates,
+                onLineup = { lineupOpen = true; a.onLineupOpen() },
             )
         } else if (d.controlStyle == "premium") {
             if (visible) androidx.compose.runtime.CompositionLocalProvider(LocalUiStyle provides "premium", LocalPalette provides premiumPalette) {

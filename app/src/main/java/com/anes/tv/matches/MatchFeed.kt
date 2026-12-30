@@ -212,6 +212,18 @@ class MatchRepository(context: Context, private val store: Store) {
         return list
     }
 
+    /** Line-ups of past and current matches, kept by the updater for replays. */
+    suspend fun lineupArchive(): List<SimpleMatch> {
+        val file = File(cacheFile.parentFile, "lineups_archive.json")
+        val url = DEFAULT_MATCH_SOURCE.replace("matches.json", "lineups.json").toHttpUrlOrNull()
+        return try {
+            val body = client.fetchText(url!!)
+            MatchParser.parse(body).also { file.writeText(body) }
+        } catch (_: Exception) {
+            runCatching { MatchParser.parse(file.readText()) }.getOrDefault(emptyList())
+        }
+    }
+
     /** Imports a JSON file picked from the phone. */
     fun importText(body: String): List<SimpleMatch> = saveIfValid(body)
 

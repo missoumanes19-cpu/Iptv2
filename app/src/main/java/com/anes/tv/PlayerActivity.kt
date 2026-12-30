@@ -130,7 +130,6 @@ import com.anes.tv.data.SmartClassifier
 import com.anes.tv.data.XtreamApi
 import com.anes.tv.matches.MatchRepository
 import com.anes.tv.matches.SimpleMatch
-import com.anes.tv.matches.statusNow
 import com.anes.tv.data.buildHttpClient
 import com.anes.tv.ui.AnesTheme
 import com.anes.tv.ui.Gold
@@ -173,6 +172,7 @@ class PlayerActivity : ComponentActivity() {
     private var epg by mutableStateOf<List<EpgItem>>(emptyList())
     private var matchCache by mutableStateOf<List<SimpleMatch>>(emptyList())
     private var lineupMatch by mutableStateOf<SimpleMatch?>(null)
+    private var lineupArchive by mutableStateOf<List<SimpleMatch>>(emptyList())
     private var matchLoadJob: Job? = null
     private var tracks by mutableStateOf(Tracks.EMPTY)
     private var tracksDialog by mutableStateOf<Int?>(null)
@@ -577,6 +577,8 @@ class PlayerActivity : ComponentActivity() {
             val cached = withContext(Dispatchers.IO) { repo.cached() }
             matchCache = cached
             if (queue.isNotEmpty()) updateLineupMatch(current, cached)
+            lineupArchive = withContext(Dispatchers.IO) { repo.lineupArchive() }
+            if (queue.isNotEmpty()) updateLineupMatch(current, matchCache)
             val fresh = try {
                 withContext(Dispatchers.IO) { repo.refresh() }
             } catch (_: Exception) {
@@ -589,13 +591,20 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /** Today's fixtures first, then the archive, newest first, without doubles. */
+    private fun lineupList(matches: List<SimpleMatch>): List<SimpleMatch> =
+        (matches + lineupArchive)
+            .filter { it.homeLineup != null || it.awayLineup != null }
+            .distinctBy { "${it.date}|${it.homeTeam.take(5)}|${it.awayTeam.take(5)}" }
+            .sortedByDescending { it.startTimeMs }
+
     /** Never attach a football lineup to a non-sports channel or an unrelated match. */
     private fun updateLineupMatch(ch: Channel, matches: List<SimpleMatch>) {
         if (ch.kind != Kind.LIVE || ch.category != ChannelCategory.SPORTS) {
             lineupMatch = null
             return
         }
-        val candidates = matches.filter { it.homeLineup != null || it.awayLineup != null }
+        val candidates = lineupList(matches)
         if (candidates.isEmpty()) { lineupMatch = null; return }
         fun norm(value: String): String = value.lowercase(Locale.ROOT)
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
@@ -608,8 +617,8 @@ class PlayerActivity : ComponentActivity() {
             val away = norm(m.awayTeam)
             home.length >= 3 && away.length >= 3 && contextText.contains(home) && contextText.contains(away)
         }
-        val live = candidates.filter { it.statusNow(System.currentTimeMillis()) == com.anes.tv.matches.MatchStatus.LIVE }
-        lineupMatch = exact ?: live.singleOrNull()
+        // No guessing: without both team names the user picks the match.
+        lineupMatch = exact
     }
 
     private fun savePosition() {
@@ -1473,9 +1482,10 @@ class PlayerActivity : ComponentActivity() {
             clean = store.cleanPicture,
             lineupEnabled = current.kind == Kind.LIVE && current.category == ChannelCategory.SPORTS,
             lineupMatch = lineupMatch,
-            lineupCandidates = matchCache.filter { it.homeLineup != null || it.awayLineup != null },
+            lineupCandidates = lineupList(matchCache),
         )
         val actions = ChromeActions(
+            onLineupOpen = { loadMatchSchedule() },
             onTogglePlay = { togglePlay() },
             onSeek = { seekBy(it) },
             onPrev = { step(-1) },
