@@ -499,10 +499,10 @@ class PlayerActivity : ComponentActivity() {
         error = null
         epg = emptyList()
         lineupMatch = null
-        updateLineupMatch(ch, matchCache)
         positionMs = 0
         durationMs = 0
         val ch = current
+        updateLineupMatch(ch, matchCache)
         if (ch.kind == Kind.LIVE && ch.category == ChannelCategory.SPORTS && matchCache.isEmpty() && matchLoadJob?.isActive != true) {
             loadMatchSchedule()
         }
