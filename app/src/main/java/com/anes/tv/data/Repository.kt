@@ -58,6 +58,36 @@ class Repository(context: Context, val store: Store) {
             seasonLabel = { app.getString(R.string.season_fmt, it) }, onProgress = onProgress)
 
 
+
+    /** Downloads XMLTV automatically for sources which publish a standard guide URL. */
+    suspend fun downloadEpg(profile: Profile): List<EpgItem> = withContext(Dispatchers.IO) {
+        val epgUrl = when (profile.type) {
+            ProfileType.XTREAM -> {
+                val base = profile.host.trimEnd('/').toHttpUrlOrNull() ?: throw UserError(R.string.err_host_invalid)
+                base.newBuilder().encodedPath(base.encodedPath.trimEnd('/') + "/xmltv.php")
+                    .addQueryParameter("username", profile.user).addQueryParameter("password", profile.pass).build()
+            }
+            ProfileType.M3U_URL -> {
+                val playlist = profile.url.toHttpUrlOrNull() ?: return@withContext emptyList()
+                val body = client.fetchText(playlist)
+                val header = body.lineSequence().firstOrNull { it.trimStart().startsWith("#EXTM3U", true) }.orEmpty()
+                val raw = Regex("""(?:url-tvg|x-tvg-url)\s*=\s*[\"']?([^\"'\s]+)""", RegexOption.IGNORE_CASE).find(header)?.groupValues?.getOrNull(1)
+                    ?: return@withContext emptyList()
+                raw.toHttpUrlOrNull() ?: return@withContext emptyList()
+            }
+            ProfileType.M3U_FILE -> {
+                val file = fileFor(profile)
+                if (!file.exists()) return@withContext emptyList()
+                val header = file.useLines { lines -> lines.firstOrNull { it.trimStart().startsWith("#EXTM3U", true) }.orEmpty() }
+                val raw = Regex("""(?:url-tvg|x-tvg-url)\s*=\s*[\"']?([^\"'\s]+)""", RegexOption.IGNORE_CASE).find(header)?.groupValues?.getOrNull(1)
+                    ?: return@withContext emptyList()
+                raw.toHttpUrlOrNull() ?: return@withContext emptyList()
+            }
+            ProfileType.STALKER -> return@withContext emptyList()
+        }
+        com.anes.tv.features.XmlTvEpg.parse(client.fetchText(epgUrl).byteInputStream())
+    }
+
     /** M3U lists mix live streams and movies: keep the part the section asks for. */
     private fun List<Channel>.ofKind(kind: Kind): List<Channel> {
         val part = filter { it.kind == kind }

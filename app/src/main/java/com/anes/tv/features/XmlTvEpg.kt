@@ -29,7 +29,7 @@ object XmlTvEpg {
                 }
                 XmlPullParser.END_TAG -> if (parser.name == "programme" && insideProgramme) {
                     if ((channelId == null || channelId == currentChannel) && title.isNotBlank() && stop > start) {
-                        out += EpgItem(title, start, stop)
+                        out += EpgItem(title, start, stop, currentChannel)
                     }
                     insideProgramme = false
                 }

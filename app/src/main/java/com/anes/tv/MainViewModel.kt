@@ -63,6 +63,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val uiStyle = MutableStateFlow(store.uiStyle)
     /** (favKey of the channel the list belongs to, its short EPG) */
     val epg = MutableStateFlow<Pair<String, List<EpgItem>>>("" to emptyList())
+    val downloadedEpg = MutableStateFlow<Map<String, List<EpgItem>>>(emptyMap())
+    private val epgLoadedProfiles = mutableSetOf<String>()
     val searchQuery = MutableStateFlow("")
     private val categoryStore = CategoryPrefsStore(repo.store)
     /** The user's package edits (order, hidden, renamed, moved items) for the active server, per section. */
@@ -136,6 +138,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         store.activeKey = p.key
         sections.value = emptyMap()
         seriesState.value = null
+        epg.value = "" to emptyList()
+        downloadedEpg.value = emptyMap()
+        epgLoadedProfiles.remove(p.key)
         load(Kind.LIVE)
     }
 
@@ -326,7 +331,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (active.value?.key == p.key) {
                     store.recordInventory(p, kind, items.size)
                     sections.update { it + (kind to Section(loaded = true, items = items, progress = 100)) }
-                    if (kind == Kind.LIVE) failedOnline.clear()
+                    if (kind == Kind.LIVE) {
+                        failedOnline.clear()
+                        preloadEpg(p)
+                    }
                     if (repo.takeStale()) {
                         message.value = tr(
                             "تعذّر الاتصال بالسيرفر؛ تم عرض آخر نسخة محفوظة من القائمة",
@@ -418,20 +426,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         kinds.forEach { load(it, force = true) }
     }
 
-    fun loadEpg(ch: Channel) {
-        val p = active.value
-        if (p == null || p.type != ProfileType.XTREAM || ch.kind != Kind.LIVE) {
-            epg.value = ch.favKey to emptyList()
-            return
-        }
+    private fun preloadEpg(profile: Profile) {
+        if (!epgLoadedProfiles.add(profile.key)) return
         viewModelScope.launch {
             try {
-                epg.value = ch.favKey to repo.xtream.shortEpg(p.host, p.user, p.pass, ch.id)
+                val guide = repo.downloadEpg(profile)
+                if (active.value?.key == profile.key && guide.isNotEmpty()) {
+                    downloadedEpg.value = guide.groupBy { it.channelId }.filterKeys { it.isNotBlank() }
+                }
             } catch (e: CancellationException) {
+                epgLoadedProfiles.remove(profile.key)
                 throw e
-            } catch (e: Throwable) {
-                epg.value = ch.favKey to emptyList()
-            }
+            } catch (_: Throwable) { /* Optional guide: do not interrupt connection or playback. */ }
+        }
+    }
+
+    fun loadEpg(ch: Channel) {
+        val p = active.value
+        if (p == null || ch.kind != Kind.LIVE) { epg.value = ch.favKey to emptyList(); return }
+        val id = ch.epgId?.takeIf { it.isNotBlank() } ?: ch.id
+        val saved = downloadedEpg.value[id].orEmpty()
+        if (saved.isNotEmpty()) { epg.value = ch.favKey to saved; return }
+        if (p.type != ProfileType.XTREAM) { epg.value = ch.favKey to emptyList(); return }
+        viewModelScope.launch {
+            try { epg.value = ch.favKey to repo.xtream.shortEpg(p.host, p.user, p.pass, ch.id) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Throwable) { epg.value = ch.favKey to emptyList() }
         }
     }
 

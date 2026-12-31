@@ -51,7 +51,7 @@ internal fun LineupDialog(
                             } ?: tr(lang, "تشكيلة المباراة", "Compositions", "Line-ups")
                             Text(title, Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (match != null && candidates.size > 1) {
-                                TextButton(onClick = { picking = !picking }) { Text(tr(lang, "تغيير المباراة", "Changer", "Change match")) }
+                                TextButton(onClick = { picking = !picking; if (!picking) search = "" }) { Text(tr(lang, "تغيير المباراة", "Changer", "Change match")) }
                             }
                             TextButton(onClick = onClose) { Text("✕") }
                         }
@@ -66,7 +66,7 @@ internal fun LineupDialog(
                             candidates.filter { "${it.homeTeam} ${it.awayTeam}".contains(search.trim(), ignoreCase = true) }
                                 .take(30).forEach { c ->
                                 OutlinedButton(
-                                    onClick = { chosen = c.id; picking = false; prefs.edit().putString(channelKey, c.id).apply() },
+                                    onClick = { chosen = c.id; picking = false; search = ""; prefs.edit().putString(channelKey, c.id).apply() },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("${c.homeTeam} - ${c.awayTeam}   ${c.date}") }
                             }
