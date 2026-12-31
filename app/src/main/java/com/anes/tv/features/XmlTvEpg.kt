@@ -8,13 +8,28 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
-/** Streaming XMLTV parser; handles common YYYYMMDDhhmmss +/-HHMM timestamps. */
+/** Streaming XMLTV parser; handles YYYYMMDDhhmmss timestamps with an optional +/-HHMM offset. */
 object XmlTvEpg {
-    fun parse(input: InputStream, channelId: String? = null, fromSec: Long = 0, toSec: Long = Long.MAX_VALUE): List<EpgItem> {
-        val parser = Xml.newPullParser().apply { setInput(input, null) // the file declares its own encoding }
+
+    fun parse(
+        input: InputStream,
+        channelId: String? = null,
+        fromSec: Long = 0,
+        toSec: Long = Long.MAX_VALUE,
+    ): List<EpgItem> {
+        val parser = Xml.newPullParser().apply {
+            // Let the XML document declare its own encoding.
+            setInput(input, null)
+        }
+
         val out = mutableListOf<EpgItem>()
         var event = parser.eventType
-        var start = 0L; var stop = 0L; var title = ""; var currentChannel = ""; var insideProgramme = false
+        var start = 0L
+        var stop = 0L
+        var title = ""
+        var currentChannel = ""
+        var insideProgramme = false
+
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> when (parser.name) {
@@ -25,27 +40,45 @@ object XmlTvEpg {
                         currentChannel = parser.getAttributeValue(null, "channel").orEmpty()
                         title = ""
                     }
-                    "title" -> if (insideProgramme) title = parser.nextText().trim()
-                }
-                XmlPullParser.END_TAG -> if (parser.name == "programme" && insideProgramme) {
-                    if ((channelId == null || channelId == currentChannel) && title.isNotBlank() && stop > start && stop > fromSec && start < toSec) {
-                        out += EpgItem(title, start, stop, currentChannel)
+
+                    "title" -> {
+                        if (insideProgramme) {
+                            title = parser.nextText().trim()
+                        }
                     }
-                    insideProgramme = false
+                }
+
+                XmlPullParser.END_TAG -> {
+                    if (parser.name == "programme" && insideProgramme) {
+                        val channelMatches = channelId == null || channelId == currentChannel
+                        val overlapsRequestedRange = stop > fromSec && start < toSec
+                        if (channelMatches && title.isNotBlank() && stop > start && overlapsRequestedRange) {
+                            out += EpgItem(title, start, stop, currentChannel)
+                        }
+                        insideProgramme = false
+                    }
                 }
             }
             event = parser.next()
         }
+
         return out.sortedBy { it.startSec }
     }
 
     private fun parseTime(raw: String?): Long {
-        if (raw.isNullOrBlank()) return 0
-        val formats = listOf("yyyyMMddHHmmss Z", "yyyyMMddHHmmss")
-        for (pattern in formats) try {
-            val f = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false; timeZone = TimeZone.getTimeZone("UTC") }
-            return f.parse(raw.trim())?.time?.div(1000L) ?: 0L
-        } catch (_: Exception) { }
-        return 0L
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return 0L
+
+        val hasOffset = Regex("""[+-][0-9]{4}$""").containsMatchIn(value)
+        val pattern = if (hasOffset) "yyyyMMddHHmmss Z" else "yyyyMMddHHmmss"
+
+        return try {
+            SimpleDateFormat(pattern, Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.parse(value)?.time?.div(1000L) ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
     }
 }
