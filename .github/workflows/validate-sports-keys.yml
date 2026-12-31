@@ -1,4 +1,4 @@
-name: Validate Sports API Secrets
+name: Validate All Sports Sources
 
 on:
   workflow_dispatch:
@@ -17,8 +17,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Validate API-Football and football-data credentials
+      - name: Validate API-Football, football-data, SportAPI and ESPN
         env:
           APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}
           FOOTBALLDATA_KEY: ${{ secrets.FOOTBALLDATA_KEY }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
         run: python3 scripts/validate_sports_keys.py
