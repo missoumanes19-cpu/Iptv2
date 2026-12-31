@@ -17,6 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Validate sports API secrets (without exposing values)
+        env:
+          APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}
+          FOOTBALLDATA_KEY: ${{ secrets.FOOTBALLDATA_KEY }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+        run: python3 scripts/validate_sports_keys.py --credentials-only
+
       - name: Fetch matches and standings
         env:
           API_KEY: ${{ secrets.APIFOOTBALL_KEY }}
@@ -249,6 +256,12 @@ jobs:
               with open("matches.json", "w", encoding="utf-8") as f:
                   json.dump(out, f, ensure_ascii=False, indent=2)
           EOF
+
+      - name: Add missing lineups from SportAPI
+        continue-on-error: true
+        env:
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+        run: python3 scripts/sportapi_lineups.py
 
       - name: Commit updated files
         run: |
