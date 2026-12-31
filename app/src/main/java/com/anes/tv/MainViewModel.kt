@@ -140,6 +140,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         seriesState.value = null
         epg.value = "" to emptyList()
         downloadedEpg.value = emptyMap()
+        com.anes.tv.features.EpgGuide.set(p.key, emptyMap())
         epgLoadedProfiles.remove(p.key)
         load(Kind.LIVE)
     }
@@ -322,6 +323,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val p = active.value ?: return
         val cur = sections.value[kind]
         if (!force && cur != null && (cur.loading || cur.loaded)) return
+        if (force && kind == Kind.LIVE) epgLoadedProfiles.remove(p.key) // a manual refresh renews the guide too
         sections.update { it + (kind to Section(loading = true, items = if (force) cur?.items.orEmpty() else emptyList())) }
         viewModelScope.launch {
             try {
@@ -432,7 +434,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val guide = repo.downloadEpg(profile)
                 if (active.value?.key == profile.key && guide.isNotEmpty()) {
-                    downloadedEpg.value = guide.groupBy { it.channelId }.filterKeys { it.isNotBlank() }
+                    val byChannel = guide.groupBy { it.channelId }.filterKeys { it.isNotBlank() }
+                    downloadedEpg.value = byChannel
+                    com.anes.tv.features.EpgGuide.set(profile.key, byChannel)
                 }
             } catch (e: CancellationException) {
                 epgLoadedProfiles.remove(profile.key)
@@ -445,8 +449,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val p = active.value
         if (p == null || ch.kind != Kind.LIVE) { epg.value = ch.favKey to emptyList(); return }
         val id = ch.epgId?.takeIf { it.isNotBlank() } ?: ch.id
-        val saved = downloadedEpg.value[id].orEmpty()
+        val saved = downloadedEpg.value[id].orEmpty().filter { it.endSec > System.currentTimeMillis() / 1000 }
         if (saved.isNotEmpty()) { epg.value = ch.favKey to saved; return }
+        if (p.type == ProfileType.STALKER) {
+            viewModelScope.launch {
+                epg.value = ch.favKey to withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.anes.tv.features.StalkerLinks.client(p.url, p.mac).shortEpg(ch.id) }.getOrDefault(emptyList())
+                }
+            }
+            return
+        }
         if (p.type != ProfileType.XTREAM) { epg.value = ch.favKey to emptyList(); return }
         viewModelScope.launch {
             try { epg.value = ch.favKey to repo.xtream.shortEpg(p.host, p.user, p.pass, ch.id) }

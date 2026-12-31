@@ -10,8 +10,8 @@ import java.util.TimeZone
 
 /** Streaming XMLTV parser; handles common YYYYMMDDhhmmss +/-HHMM timestamps. */
 object XmlTvEpg {
-    fun parse(input: InputStream, channelId: String? = null): List<EpgItem> {
-        val parser = Xml.newPullParser().apply { setInput(input, "UTF-8") }
+    fun parse(input: InputStream, channelId: String? = null, fromSec: Long = 0, toSec: Long = Long.MAX_VALUE): List<EpgItem> {
+        val parser = Xml.newPullParser().apply { setInput(input, null) // the file declares its own encoding }
         val out = mutableListOf<EpgItem>()
         var event = parser.eventType
         var start = 0L; var stop = 0L; var title = ""; var currentChannel = ""; var insideProgramme = false
@@ -28,7 +28,7 @@ object XmlTvEpg {
                     "title" -> if (insideProgramme) title = parser.nextText().trim()
                 }
                 XmlPullParser.END_TAG -> if (parser.name == "programme" && insideProgramme) {
-                    if ((channelId == null || channelId == currentChannel) && title.isNotBlank() && stop > start) {
+                    if ((channelId == null || channelId == currentChannel) && title.isNotBlank() && stop > start && stop > fromSec && start < toSec) {
                         out += EpgItem(title, start, stop, currentChannel)
                     }
                     insideProgramme = false

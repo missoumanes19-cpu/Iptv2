@@ -591,12 +591,31 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** Today's fixtures first, then the archive, newest first, without doubles. */
-    private fun lineupList(matches: List<SimpleMatch>): List<SimpleMatch> =
-        (matches + lineupArchive)
-            .filter { it.homeLineup != null || it.awayLineup != null }
-            .distinctBy { "${it.date}|${it.homeTeam.take(5)}|${it.awayTeam.take(5)}" }
-            .sortedByDescending { it.startTimeMs }
+    /** Current fixtures and historical archive are searched together. Fixture ID is the identity;
+     * repeated meetings between the same clubs are intentionally kept as separate matches. */
+    private fun lineupList(matches: List<SimpleMatch>): List<SimpleMatch> {
+        val merged = mutableListOf<SimpleMatch>()
+        fun teamKey(value: String) = value.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("\\b(fc|cf|afc|sc|club)\\b"), " ")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        (matches + lineupArchive).forEach { item ->
+            val index = merged.indexOfFirst { old ->
+                old.id == item.id || (old.date == item.date &&
+                    kotlin.math.abs(old.startTimeMs - item.startTimeMs) <= 15 * 60_000L &&
+                    teamKey(old.homeTeam) == teamKey(item.homeTeam) &&
+                    teamKey(old.awayTeam) == teamKey(item.awayTeam))
+            }
+            if (index < 0) merged.add(item) else {
+                val old = merged[index]
+                // Current fixture data wins; archived verified line-ups fill only missing sides.
+                merged[index] = old.copy(
+                    homeLineup = old.homeLineup ?: item.homeLineup,
+                    awayLineup = old.awayLineup ?: item.awayLineup,
+                )
+            }
+        }
+        return merged.sortedByDescending { it.startTimeMs }
+    }
 
     /** Never attach a football lineup to a non-sports channel or an unrelated match. */
     private fun updateLineupMatch(ch: Channel, matches: List<SimpleMatch>) {
@@ -605,20 +624,10 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         val candidates = lineupList(matches)
-        if (candidates.isEmpty()) { lineupMatch = null; return }
-        fun norm(value: String): String = value.lowercase(Locale.ROOT)
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
-        val contextText = norm(buildString {
-            append(ch.name).append(' ').append(ch.group).append(' ')
-            epg.firstOrNull()?.let { append(it.title) }
-        })
-        val exact = candidates.firstOrNull { m ->
-            val home = norm(m.homeTeam)
-            val away = norm(m.awayTeam)
-            home.length >= 3 && away.length >= 3 && contextText.contains(home) && contextText.contains(away)
-        }
-        // No guessing: without both team names the user picks the match.
-        lineupMatch = exact
+        val now = System.currentTimeMillis() / 1000
+        val programme = epg.firstOrNull { it.startSec <= now && now < it.endSec }?.title.orEmpty()
+        // Both teams must be named. Fixture ID + date keep repeated meetings distinct.
+        lineupMatch = com.anes.tv.matches.TeamMatcher.find("${ch.name} ${ch.group} $programme", candidates)
     }
 
     private fun savePosition() {
@@ -632,10 +641,16 @@ class PlayerActivity : ComponentActivity() {
     private fun loadEpg(ch: Channel) {
         if (ch.kind != Kind.LIVE) return
         val profile = store.profiles().firstOrNull { it.key == store.activeKey } ?: return
-        if (profile.type != ProfileType.XTREAM || !ch.url.startsWith(profile.host)) return
+        val saved = com.anes.tv.features.EpgGuide.upcoming(profile.key, ch.epgId?.takeIf { it.isNotBlank() } ?: ch.id)
+        if (saved.isNotEmpty()) { epg = saved; updateLineupMatch(ch, matchCache); return }
+        val xtream = profile.type == ProfileType.XTREAM && ch.url.startsWith(profile.host)
+        if (!xtream && profile.type != ProfileType.STALKER) return
         lifecycleScope.launch {
             try {
-                val items = epgApi.shortEpg(profile.host, profile.user, profile.pass, ch.id)
+                val items = if (xtream) epgApi.shortEpg(profile.host, profile.user, profile.pass, ch.id)
+                    else withContext(Dispatchers.IO) {
+                        com.anes.tv.features.StalkerLinks.client(profile.url, profile.mac).shortEpg(ch.id)
+                    }
                 if (current.id == ch.id) { epg = items; updateLineupMatch(ch, matchCache) }
             } catch (e: CancellationException) {
                 throw e

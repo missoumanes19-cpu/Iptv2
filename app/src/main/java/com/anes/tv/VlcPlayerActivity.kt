@@ -157,12 +157,18 @@ class VlcPlayerActivity : ComponentActivity() {
         guide = emptyList()
         if (ch.kind != Kind.LIVE) return
         val profile = store.profiles().firstOrNull { it.key == store.activeKey } ?: return
-        if (profile.type != ProfileType.XTREAM || !ch.url.startsWith(profile.host)) return
+        val saved = com.anes.tv.features.EpgGuide.upcoming(profile.key, ch.epgId?.takeIf { it.isNotBlank() } ?: ch.id)
+        if (saved.isNotEmpty()) { guide = saved.take(2).map { Triple(it.title, it.startSec, it.endSec) }; return }
+        val xtream = profile.type == ProfileType.XTREAM && ch.url.startsWith(profile.host)
+        if (!xtream && profile.type != ProfileType.STALKER) return
         epgJob = lifecycleScope.launch {
             try {
                 val now = System.currentTimeMillis() / 1000
-                guide = epgApi.shortEpg(profile.host, profile.user, profile.pass, ch.id)
-                    .filter { it.endSec > now }.take(2).map { Triple(it.title, it.startSec, it.endSec) }
+                val items = if (xtream) epgApi.shortEpg(profile.host, profile.user, profile.pass, ch.id)
+                    else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.anes.tv.features.StalkerLinks.client(profile.url, profile.mac).shortEpg(ch.id)
+                    }
+                guide = items.filter { it.endSec > now }.take(2).map { Triple(it.title, it.startSec, it.endSec) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

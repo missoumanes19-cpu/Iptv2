@@ -7,6 +7,7 @@ import com.anes.tv.features.StalkerLinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Request
 import java.io.File
 
 class Repository(context: Context, val store: Store) {
@@ -69,24 +70,45 @@ class Repository(context: Context, val store: Store) {
             }
             ProfileType.M3U_URL -> {
                 val playlist = profile.url.toHttpUrlOrNull() ?: return@withContext emptyList()
-                val body = client.fetchText(playlist)
-                val header = body.lineSequence().firstOrNull { it.trimStart().startsWith("#EXTM3U", true) }.orEmpty()
-                val raw = Regex("""(?:url-tvg|x-tvg-url)\s*=\s*[\"']?([^\"'\s]+)""", RegexOption.IGNORE_CASE).find(header)?.groupValues?.getOrNull(1)
-                    ?: return@withContext emptyList()
-                raw.toHttpUrlOrNull() ?: return@withContext emptyList()
+                // Only the #EXTM3U header is needed: do not download the whole playlist again.
+                val header = client.newCall(Request.Builder().url(playlist).build()).execute().use { r ->
+                    r.body?.byteStream()?.bufferedReader()?.let { reader ->
+                        generateSequence { reader.readLine() }.take(5)
+                            .firstOrNull { it.contains("#EXTM3U", true) }
+                    }.orEmpty()
+                }
+                guideUrl(header) ?: return@withContext emptyList()
             }
             ProfileType.M3U_FILE -> {
                 val file = fileFor(profile)
                 if (!file.exists()) return@withContext emptyList()
-                val header = file.useLines { lines -> lines.firstOrNull { it.trimStart().startsWith("#EXTM3U", true) }.orEmpty() }
-                val raw = Regex("""(?:url-tvg|x-tvg-url)\s*=\s*[\"']?([^\"'\s]+)""", RegexOption.IGNORE_CASE).find(header)?.groupValues?.getOrNull(1)
-                    ?: return@withContext emptyList()
-                raw.toHttpUrlOrNull() ?: return@withContext emptyList()
+                val header = file.useLines { lines -> lines.firstOrNull { it.contains("#EXTM3U", true) }.orEmpty() }
+                guideUrl(header) ?: return@withContext emptyList()
             }
+            // Stalker portals have no bulk guide: it is requested per channel.
             ProfileType.STALKER -> return@withContext emptyList()
         }
-        com.anes.tv.features.XmlTvEpg.parse(client.fetchText(epgUrl).byteInputStream())
+        // Parsed while downloading, so a large guide does not have to fit in memory.
+        client.newCall(Request.Builder().url(epgUrl).build()).execute().use { r ->
+            val body = r.body
+            if (!r.isSuccessful || body == null) throw java.io.IOException("EPG HTTP ${r.code}")
+            val input = java.io.BufferedInputStream(body.byteStream())
+            input.mark(2)
+            val gzip = input.read() == 0x1f && input.read() == 0x8b
+            input.reset()
+            val now = System.currentTimeMillis() / 1000
+            com.anes.tv.features.XmlTvEpg.parse(
+                if (gzip) java.util.zip.GZIPInputStream(input) else input,
+                fromSec = now - 6 * 3600, toSec = now + 48 * 3600,
+            )
+        }
     }
+
+    /** First guide address in a playlist header (url-tvg may list several, separated by commas). */
+    private fun guideUrl(header: String) =
+        Regex("""(?:url-tvg|x-tvg-url)\s*=\s*(?:"([^"]+)"|'([^']+)'|(\S+))""", RegexOption.IGNORE_CASE)
+            .find(header)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
+            ?.split(',')?.firstNotNullOfOrNull { it.trim().toHttpUrlOrNull() }
 
     /** M3U lists mix live streams and movies: keep the part the section asks for. */
     private fun List<Channel>.ofKind(kind: Kind): List<Channel> {

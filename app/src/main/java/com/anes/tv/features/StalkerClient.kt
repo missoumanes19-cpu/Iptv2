@@ -145,6 +145,16 @@ class StalkerClient(portal: String, macAddress: String) {
     }
 
     /** Portal root, used to complete relative logo paths. */
+    /** Now and next programmes of one channel. */
+    fun shortEpg(channelId: String): List<com.anes.tv.data.EpgItem> =
+        rows(call(mapOf("type" to "itv", "action" to "get_short_epg", "ch_id" to channelId, "JsHttpRequest" to "1-xml")))
+            .mapNotNull { row ->
+                val start = row.optString("start_timestamp").toLongOrNull() ?: return@mapNotNull null
+                val end = row.optString("stop_timestamp").toLongOrNull() ?: return@mapNotNull null
+                val title = row.optString("name").trim()
+                if (title.isEmpty()) null else com.anes.tv.data.EpgItem(title, start, end, channelId)
+            }
+
     fun root(): String {
         val url = typed.toHttpUrlOrNull() ?: return typed
         return "${url.scheme}://${url.host}" + (if (url.port != okhttp3.HttpUrl.defaultPort(url.scheme)) ":${url.port}" else "")
