@@ -1,4 +1,4 @@
-name: Validate All Sports Sources
+name: Validate Sports API Secrets
 
 on:
   workflow_dispatch:
@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/validate_sports_keys.py'
+      - 'scripts/team_names.py'
       - '.github/workflows/validate-sports-keys.yml'
 
 permissions:
@@ -17,7 +18,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Validate API-Football, football-data, SportAPI and ESPN
+      - name: Check every line-up source
         env:
           APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}
           FOOTBALLDATA_KEY: ${{ secrets.FOOTBALLDATA_KEY }}

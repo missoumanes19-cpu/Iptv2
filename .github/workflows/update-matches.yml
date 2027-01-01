@@ -18,11 +18,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Validate sports API secrets (without exposing values)
+        continue-on-error: true   # one bad key must not stop the other sources
         env:
           APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}
           FOOTBALLDATA_KEY: ${{ secrets.FOOTBALLDATA_KEY }}
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
-        run: python3 scripts/validate_sports_keys.py --credentials-only
+        run: python3 scripts/validate_sports_keys.py
 
       - name: Fetch matches and standings
         env:
@@ -31,8 +32,10 @@ jobs:
           TZ_NAME: Africa/Algiers   # غيّرها إلى منطقتك
         run: |
           python3 - <<'EOF'
-          import json, os, time, datetime, urllib.request
+          import json, os, sys, time, datetime, urllib.request
           from zoneinfo import ZoneInfo
+          sys.path.insert(0, "scripts")
+          from team_names import same
 
           def load(name, default):
               return json.load(open(name, encoding="utf-8")) if os.path.exists(name) else default
@@ -69,8 +72,12 @@ jobs:
               short = fix["status"]["short"]
               if short in ("1H", "HT", "2H", "ET", "BT", "P", "LIVE", "INT", "SUSP"):
                   status = "LIVE"
-              elif short in ("FT", "AET", "PEN"):
+              elif short in ("FT", "AET", "PEN", "AWD", "WO"):
                   status = "FINISHED"
+              elif short == "PST":
+                  status = "POSTPONED"
+              elif short in ("CANC", "ABD"):
+                  status = "CANCELLED"
               else:
                   status = "UPCOMING"
               home, away = str(teams["home"]["id"]), str(teams["away"]["id"])
@@ -84,7 +91,7 @@ jobs:
               old = previous.get(str(fix["id"]), {})
               lineups = {k: old[k] for k in ("homeLineup", "awayLineup") if k in old}
               until = fix["timestamp"] - time.time()
-              if not lineups and -3 * 3600 < until < 3600 and fetched < 3:
+              if status not in ("POSTPONED", "CANCELLED") and -3 * 3600 < until < 3600 and fetched < 3:
                   fetched += 1
                   try:
                       for l in api(f"fixtures/lineups?fixture={fix['id']}"):
@@ -107,7 +114,7 @@ jobs:
                   "date": fix["date"][:10],
                   "matchTime": fix["date"][11:16],
                   "status": status,
-                  "score": "vs" if status == "UPCOMING" else f"{goals['home'] or 0} - {goals['away'] or 0}",
+                  "score": "vs" if goals["home"] is None or status in ("UPCOMING", "POSTPONED", "CANCELLED") else f"{goals['home'] or 0} - {goals['away'] or 0}",
                   "venue": (fix.get("venue") or {}).get("name") or "",
                   "round": league.get("round") or "",
                   "homeRecent": history.get(home, []),
@@ -200,21 +207,33 @@ jobs:
                   key = "espn" + ev["id"]
                   start = datetime.datetime.fromisoformat(ev["date"].replace("Z", "+00:00"))
                   state = ev["status"]["type"]["state"]
-                  if key in archive:
-                      known = archive[key]
-                      if known["status"] == "FINISHED":
-                          continue
+                  # A finished event is complete only when BOTH starting line-ups were
+                  # captured. ESPN may publish one side first; keep retrying the missing side.
+                  known = archive.get(key, {})
+                  if known.get("status") == "FINISHED" and (known.get("homeLineup") or {}).get("players") and (known.get("awayLineup") or {}).get("players"):
+                      continue
+                  # Workflow runs every 20 minutes. Avoid spending another summary request
+                  # for the same event in every run when ESPN has not published line-ups yet.
+                  if int(known.get("lastLineupCheckMs", 0) or 0) > int(time.time() * 1000) - 18 * 60 * 1000:
+                      continue
                   if state == "pre" and start.timestamp() - time.time() > 3600:
                       continue
                   if budget <= 0:
                       break
                   budget -= 1
+                  # A postponed or cancelled event has no line-up to fetch.
+                  kind = ev["status"]["type"].get("name", "")
+                  if "POSTPONED" in kind or "CANCEL" in kind:
+                      archive.pop(key, None)
+                      continue
                   try:
                       d = espn(f"{slug}/summary?event={ev['id']}")
                       sides = {r.get("homeAway"): r for r in d.get("rosters", [])}
                       both = {k: lineup(sides[k]) for k in ("home", "away") if k in sides}
-                      if not any(both.values()):
-                          continue
+                      # Preserve a side already obtained on an earlier run and fill only
+                      # missing sides. Never replace verified players with an empty response.
+                      home_lineup = both.get("home") or known.get("homeLineup")
+                      away_lineup = both.get("away") or known.get("awayLineup")
                       teams = {c["homeAway"]: c for c in ev["competitions"][0]["competitors"]}
                       local = start.astimezone(ZoneInfo(tz))
                       archive[key] = {
@@ -227,7 +246,8 @@ jobs:
                           "date": str(local.date()), "matchTime": f"{local:%H:%M}",
                           "status": "FINISHED" if state == "post" else "LIVE" if state == "in" else "UPCOMING",
                           "score": "vs" if state == "pre" else f"{teams['home'].get('score', 0)} - {teams['away'].get('score', 0)}",
-                          "homeLineup": both.get("home"), "awayLineup": both.get("away"),
+                          "homeLineup": home_lineup, "awayLineup": away_lineup,
+                          "lastLineupCheckMs": int(time.time() * 1000),
                       }
                   except Exception as e:
                       print("espn summary", ev.get("id"), e)
@@ -239,15 +259,17 @@ jobs:
               json.dump(recent, f, ensure_ascii=False, separators=(",", ":"))
 
           # إكمال تشكيلات مباريات اليوم إن لم يعطها API-Football
-          def same(a, b):
-              a, b = a.lower(), b.lower()
-              return a in b or b in a
           for m in out:
-              if not m.get("homeLineup"):
+              if m["status"] not in ("POSTPONED", "CANCELLED") and (not m.get("homeLineup") or not m.get("awayLineup")):
                   for x in recent:
-                      if (x["date"] == m["date"] and same(x["homeTeam"], m["homeTeam"])
+                      if (x["date"] == m["date"]
+                              and abs(int(x["startTimeMs"]) - int(m["startTimeMs"])) <= 15 * 60 * 1000
+                              and same(x["homeTeam"], m["homeTeam"])
                               and same(x["awayTeam"], m["awayTeam"])):
-                          m["homeLineup"], m["awayLineup"] = x["homeLineup"], x["awayLineup"]
+                          # Fill each missing side independently; retain official API-Football
+                          # data when it already exists.
+                          m["homeLineup"] = m.get("homeLineup") or x.get("homeLineup")
+                          m["awayLineup"] = m.get("awayLineup") or x.get("awayLineup")
                           break
 
           with open("history.json", "w", encoding="utf-8") as f:
