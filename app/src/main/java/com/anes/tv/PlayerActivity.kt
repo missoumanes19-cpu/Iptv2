@@ -628,7 +628,15 @@ class PlayerActivity : ComponentActivity() {
         }
         val candidates = lineupList(matches)
         // Both teams must be named. Fixture ID + date keep repeated meetings distinct.
-        lineupMatch = com.anes.tv.matches.TeamMatcher.find("${ch.name} ${ch.group} ${currentProgramme()}", candidates)
+        // The programme on now names the match; before kick-off it can be the next one (studio show).
+        val now = System.currentTimeMillis() / 1000
+        val programmes = listOfNotNull(
+            epg.firstOrNull { it.startSec <= now && now < it.endSec },
+            epg.firstOrNull { it.startSec > now && it.startSec - now <= 90 * 60 },
+        )
+        lineupMatch = programmes.firstNotNullOfOrNull {
+            com.anes.tv.matches.TeamMatcher.find("${it.title} ${it.detail}", candidates)
+        } ?: com.anes.tv.matches.TeamMatcher.find("${ch.name} ${ch.group}", candidates)
     }
 
     private fun currentProgramme(): String {

@@ -5,6 +5,9 @@ import com.anes.tv.data.Store
 import com.anes.tv.data.buildHttpClient
 import com.anes.tv.data.fetchText
 import com.anes.tv.data.sha1
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONException
@@ -206,15 +209,103 @@ class MatchRepository(context: Context, private val store: Store) {
         }
     }
 
-    /** Downloads the schedule. Throws when the server is unreachable or the file has no usable match. */
-    suspend fun refresh(url: String = DEFAULT_MATCH_SOURCE): List<SimpleMatch> {
+    /**
+     * The five big leagues are read straight from ESPN (no key), so the schedule does not stop when
+     * the GitHub file is old. Other competitions still come from that file.
+     */
+    suspend fun refresh(url: String = DEFAULT_MATCH_SOURCE): List<SimpleMatch> = coroutineScope {
         val parsedUrl = url.toHttpUrlOrNull() ?: throw IllegalArgumentException("invalid url")
-        // An empty list is valid here: a day without matches in the chosen competitions.
-        val body = client.fetchText(parsedUrl)
-        val list = MatchParser.parse(body)
-        cacheFile.writeText(body)
-        return list
+        val feed = async { attempt { MatchParser.parse(client.fetchText(parsedUrl)) } }
+        val leagues = bigFive.map { (slug, name) -> async { slug to attempt { espn(slug, name) } } }.awaitAll()
+        val loaded = leagues.filter { it.second != null }.map { it.first }.toSet()
+        val old = feed.await()
+        if (old == null && loaded.isEmpty()) throw java.io.IOException("schedule unavailable")
+        val others = old.orEmpty().filter { FixtureIdentity.competition(it.league) !in loaded }
+        val body = JSONArray()
+        leagues.forEach { (_, list) -> list?.forEach { body.put(it) } }
+        val list = (MatchParser.parse(body.toString()) + others).sortedBy { it.startTimeMs }
+        cacheFile.writeText(JSONArray(list.map { encode(it) }).toString())
+        list
     }
+
+    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /** One league from yesterday to a week ahead, in the format [MatchParser] reads. */
+    private suspend fun espn(slug: String, league: String): List<JSONObject> {
+        val day = LocalDate.now(ZoneOffset.UTC)
+        val format = DateTimeFormatter.BASIC_ISO_DATE
+        val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard" +
+            "?dates=${day.minusDays(1).format(format)}-${day.plusDays(7).format(format)}&limit=200"
+        val events = JSONObject(client.fetchText(url.toHttpUrlOrNull()!!)).getJSONArray("events")
+        return (0 until events.length()).mapNotNull { i ->
+            runCatching {
+                val event = events.getJSONObject(i)
+                val type = event.getJSONObject("status").getJSONObject("type")
+                val game = event.getJSONArray("competitions").getJSONObject(0)
+                val sides = game.getJSONArray("competitors")
+                val both = listOf(sides.getJSONObject(0), sides.getJSONObject(1))
+                val home = both.first { it.getString("homeAway") == "home" }
+                val away = both.first { it.getString("homeAway") == "away" }
+                val state = type.getString("state")
+                val name = type.optString("name")
+                val status = when {
+                    "POSTPONED" in name -> "POSTPONED"
+                    "CANCEL" in name -> "CANCELLED"
+                    state == "in" -> "LIVE"
+                    state == "post" -> "FINISHED"
+                    else -> "UPCOMING"
+                }
+                JSONObject()
+                    .put("id", "espn" + event.getString("id"))
+                    .put("league", league)
+                    .put("homeTeam", home.getJSONObject("team").getString("displayName"))
+                    .put("awayTeam", away.getJSONObject("team").getString("displayName"))
+                    .put("homeLogo", home.getJSONObject("team").optString("logo"))
+                    .put("awayLogo", away.getJSONObject("team").optString("logo"))
+                    .put("startTimeMs", java.time.OffsetDateTime.parse(event.getString("date")).toInstant().toEpochMilli())
+                    .put("status", status)
+                    .put("score", if (status == "LIVE" || status == "FINISHED") "${home.optString("score")}-${away.optString("score")}" else "")
+                    .put("venue", game.optJSONObject("venue")?.optString("fullName").orEmpty())
+            }.getOrNull()
+        }
+    }
+
+    private fun encode(m: SimpleMatch): JSONObject {
+        fun recent(list: List<Recent>) = JSONArray(list.map {
+            JSONObject().put("date", it.date).put("opponent", it.opponent).put("scored", it.scored).put("conceded", it.conceded)
+        })
+        val status = when (m.phase) {
+            "LIVE", "1H", "HT", "2H", "ET", "BT", "P" -> "LIVE"
+            "FT", "AET", "PEN" -> "FINISHED"
+            "PST" -> "POSTPONED"
+            "CANC", "ABD" -> "CANCELLED"
+            else -> ""
+        }
+        return JSONObject()
+            .put("id", m.id).put("league", m.league).put("homeTeam", m.homeTeam).put("awayTeam", m.awayTeam)
+            .put("homeLogo", m.homeLogo).put("awayLogo", m.awayLogo).put("startTimeMs", m.startTimeMs)
+            .put("status", status)
+            .put("score", if (m.homeScore != null && m.awayScore != null) "${m.homeScore}-${m.awayScore}" else "")
+            .put("venue", m.venue).put("round", m.round)
+            .put("homeRecent", recent(m.homeRecent)).put("awayRecent", recent(m.awayRecent))
+    }
+
+    private val bigFive = listOf(
+        "eng.1" to "Premier League", "esp.1" to "La Liga", "ita.1" to "Serie A",
+        "ger.1" to "Bundesliga", "fra.1" to "Ligue 1",
+        "uefa.champions" to "Champions League",
+        "eng.fa" to "FA Cup", "eng.league_cup" to "League Cup", "eng.charity" to "Community Shield",
+        "esp.copa_del_rey" to "Copa del Rey", "esp.super_cup" to "Supercopa de Espana",
+        "ita.coppa_italia" to "Coppa Italia", "ita.super_cup" to "Supercoppa Italiana",
+        "ger.dfb_pokal" to "DFB Pokal", "ger.super_cup" to "German Supercup",
+        "fra.coupe_de_france" to "Coupe de France", "fra.super_cup" to "Trophee des Champions",
+    )
 
     /** Line-ups of past and current matches, kept by the updater for replays. */
     suspend fun lineupArchive(): List<SimpleMatch> {

@@ -43,7 +43,7 @@ data class Channel(
 
 data class Category(val id: String, val name: String)
 
-data class EpgItem(val title: String, val startSec: Long, val endSec: Long, val channelId: String = "")
+data class EpgItem(val title: String, val startSec: Long, val endSec: Long, val channelId: String = "", val detail: String = "")
 
 enum class ProfileType { XTREAM, M3U_URL, M3U_FILE, STALKER }
 

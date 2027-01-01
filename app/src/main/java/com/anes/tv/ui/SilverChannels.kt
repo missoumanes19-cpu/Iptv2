@@ -157,7 +157,8 @@ private fun SilverGuide(vm: MainViewModel, channel: Channel) {
     val state by vm.epg.collectAsStateWithLifecycle()
     val lang = vm.repo.store.language
     var seconds by remember { mutableLongStateOf(System.currentTimeMillis()/1000) }
-    LaunchedEffect(channel.favKey) {
+    val guide by vm.downloadedEpg.collectAsStateWithLifecycle()
+    LaunchedEffect(channel.favKey, guide) {
         delay(500)
         while (true) {
             vm.loadEpg(channel)

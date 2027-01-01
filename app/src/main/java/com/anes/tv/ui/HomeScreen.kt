@@ -724,7 +724,8 @@ private fun Panes(
 @Composable
 private fun Preview(vm: MainViewModel, ch: Channel, fav: Boolean, onPlay: () -> Unit, modifier: Modifier) {
     val epgState by vm.epg.collectAsStateWithLifecycle()
-    LaunchedEffect(ch.favKey) {
+    val guide by vm.downloadedEpg.collectAsStateWithLifecycle()
+    LaunchedEffect(ch.favKey, guide) {
         delay(300) // don't hit the server while the user is still scrolling with the remote
         vm.loadEpg(ch)
     }

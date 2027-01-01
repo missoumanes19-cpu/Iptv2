@@ -172,7 +172,7 @@ fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Mo
         // Kept outside the auto-hiding controls so the panel stays until it is closed.
         var lineupOpen by androidx.compose.runtime.remember(d.curIndex) { androidx.compose.runtime.mutableStateOf(false) }
         if (lineupOpen && d.live && d.lineupEnabled) {
-            LineupDialog(d.lang, d.lineupMatch, d.lineupTitle, d.lineupScheduleLoading) { lineupOpen = false }
+            LineupDialog(d.lang, d.lineupMatch, d.lineupTitle, d.lineupScheduleLoading, d.lineupCandidates) { lineupOpen = false }
         }
         if (d.live) {
             // One overlay for live channels in every control style; films and series keep theirs.

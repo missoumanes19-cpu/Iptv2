@@ -26,6 +26,13 @@ object TeamMatcher {
         listOf("germany", "allemagne", "ألمانيا"), listOf("brazil", "bresil", "البرازيل"), listOf("argentina", "argentine", "الأرجنتين"),
     ).map { group -> group.map(::norm) }
 
+    /** Big-five clubs: schedule name = other spellings, as Arabic guides write them. */
+    private const val CLUBS = "arsenal=أرسنال|ارسنال;aston villa=أستون فيلا|استون فيلا;bournemouth=بورنموث;brentford=برينتفورد;brighton=برايتون;chelsea=تشيلسي;coventry city=coventry|كوفنتري;crystal palace=كريستال بالاس;everton=إيفرتون;fulham=فولهام;hull city=هال سيتي;ipswich town=ipswich|إيبسويتش;leeds united=leeds|ليدز;liverpool=ليفربول;manchester city=man city|مانشستر سيتي;manchester united=man united|man utd|مانشستر يونايتد;newcastle united=newcastle|نيوكاسل;nottingham forest=نوتنغهام|نوتينغهام;sunderland=سندرلاند;tottenham hotspur=tottenham|توتنهام;west ham united=west ham|وست هام;wolverhampton wanderers=wolves|وولفرهامبتون|ولفرهامبتون;real madrid=ريال مدريد;barcelona=برشلونة;atletico madrid=أتلتيكو مدريد;athletic club=athletic bilbao|أتلتيك بلباو;real sociedad=ريال سوسيداد;real betis=ريال بيتيس;villarreal=فياريال;valencia=فالنسيا;sevilla=إشبيلية|اشبيلية;celta vigo=سيلتا فيغو;osasuna=أوساسونا;getafe=خيتافي;rayo vallecano=رايو فاليكانو;espanyol=إسبانيول;mallorca=مايوركا;girona=جيرونا;alaves=ألافيس;internazionale=inter milan|إنتر ميلان;ac milan=ميلان;juventus=يوفنتوس;napoli=نابولي;as roma=roma|روما;lazio=لاتسيو;atalanta=أتالانتا;fiorentina=فيورنتينا;bologna=بولونيا;torino=تورينو;udinese=أودينيزي;genoa=جنوى;parma=بارما;como=كومو;cagliari=كالياري;lecce=ليتشي;bayern munich=bayern|بايرن ميونخ|بايرن ميونيخ;borussia dortmund=dortmund|دورتموند;bayer leverkusen=leverkusen|ليفركوزن;rb leipzig=leipzig|لايبزيغ;eintracht frankfurt=فرانكفورت;vfb stuttgart=stuttgart|شتوتغارت;borussia monchengladbach=مونشنغلادباخ;vfl wolfsburg=wolfsburg|فولفسبورغ;sc freiburg=freiburg|فرايبورغ;werder bremen=فيردر بريمن;mainz=ماينز;tsg hoffenheim=hoffenheim|هوفنهايم;fc augsburg=augsburg|أوغسبورغ;paris saint germain=psg|باريس سان جيرمان;marseille=مارسيليا|مرسيليا;lyon=ليون;as monaco=monaco|موناكو;lille=ليل;nice=نيس;lens=لانس;stade rennais=rennes|رين;strasbourg=ستراسبورغ;toulouse=تولوز;nantes=نانت"
+
+    private val clubAliases by lazy {
+        CLUBS.split(';').map { entry -> entry.split('=', '|').map(::norm) }
+    }
+
     private fun norm(value: String): String {
         val plain = Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(marks, "")
         return plain.split(separators).filter { it.isNotEmpty() && it !in clubWords }.joinToString(" ", " ", " ")
@@ -34,7 +41,8 @@ object TeamMatcher {
     private fun named(text: String, team: String): Boolean {
         val name = norm(team)
         if (name.trim().length < 3) return false
-        val spellings = aliases.firstOrNull { name in it } ?: listOf(name)
+        val known = (aliases + clubAliases).filter { name in it }.flatten()
+        val spellings = known + name
         return spellings.any { text.contains(it) }
     }
 

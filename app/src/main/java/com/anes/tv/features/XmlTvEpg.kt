@@ -33,6 +33,7 @@ object XmlTvEpg {
         var title = ""
         var currentChannel = ""
         var insideProgramme = false
+        var detail = ""
         var guideId = ""
 
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -44,7 +45,11 @@ object XmlTvEpg {
                         stop = parseTime(parser.getAttributeValue(null, "stop"))
                         currentChannel = parser.getAttributeValue(null, "channel").orEmpty()
                         title = ""
+                        detail = ""
                     }
+
+                    // Many guides name the two teams only here.
+                    "sub-title", "desc" -> if (insideProgramme) detail = "$detail ${parser.nextText().trim()}".trim().take(220)
 
                     "channel" -> {
                         guideId = parser.getAttributeValue(null, "id").orEmpty()
@@ -65,7 +70,7 @@ object XmlTvEpg {
                         val channelMatches = (channelId == null || channelId == currentChannel) && keep?.invoke(currentChannel) != false
                         val overlapsRequestedRange = stop > fromSec && start < toSec
                         if (channelMatches && title.isNotBlank() && stop > start && overlapsRequestedRange) {
-                            out += EpgItem(title, start, stop, currentChannel)
+                            out += EpgItem(title, start, stop, currentChannel, detail)
                         }
                         insideProgramme = false
                     }

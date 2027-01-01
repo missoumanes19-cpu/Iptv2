@@ -179,8 +179,9 @@ class EspnSource(
 
     private val base = "https://site.api.espn.com/apis/site/v2/sports/soccer/"
     private val slugs = listOf(
-        "eng.1", "eng.fa", "eng.league_cup", "esp.1", "esp.copa_del_rey", "esp.super_cup",
-        "uefa.champions", "uefa.europa", "uefa.europa.conf", "fifa.world", "caf.nations", "uefa.euro",
+        "eng.1", "eng.fa", "eng.league_cup", "esp.1", "ita.1", "ger.1", "fra.1", "esp.copa_del_rey", "esp.super_cup",
+        "eng.charity", "ita.coppa_italia", "ita.super_cup", "ger.dfb_pokal", "ger.super_cup",
+        "fra.coupe_de_france", "fra.super_cup", "uefa.champions", "uefa.europa", "uefa.europa.conf", "fifa.world", "caf.nations", "uefa.euro",
     )
     private val compact = DateTimeFormatter.BASIC_ISO_DATE
 
@@ -276,6 +277,40 @@ class EspnSource(
             else -> 3
         }
         return row to col
+    }
+
+    /** Before the official elevens are out: each side's starters in its latest finished match. */
+    suspend fun expected(q: MatchQuery): SideLineups {
+        val today = utcDate(clock())
+        val span = "${today.minusDays(45).format(compact)}-${today.format(compact)}"
+        val wanted = listOfNotNull(
+            FixtureIdentity.competition(q.league), "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions",
+        ).distinct()
+        val played = wanted.flatMap { slug ->
+            try {
+                JSONObject(http.get("$base$slug/scoreboard?dates=$span&limit=500", emptyMap()))
+                    .getJSONArray("events").objects().mapNotNull { runCatching { info(slug, "", it) }.getOrNull() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList<FixtureInfo>()
+            }
+        }.filter { it.phase == "FT" }.sortedByDescending { it.startMs }
+
+        suspend fun last(team: String): Lineup? {
+            val game = played.firstOrNull {
+                FixtureIdentity.sameTeam(team, it.home, it.homeAlt) || FixtureIdentity.sameTeam(team, it.away, it.awayAlt)
+            } ?: return null
+            return try {
+                val both = lineups(game)
+                if (FixtureIdentity.sameTeam(team, game.home, game.homeAlt)) both.home else both.away
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return SideLineups(last(q.home), last(q.away), confirmed = false)
     }
 
     override suspend fun lineups(f: FixtureInfo): SideLineups {

@@ -32,6 +32,42 @@ private const val STANDINGS_URL = "https://raw.githubusercontent.com/missoumanes
 private fun JSONArray?.objects(): List<JSONObject> =
     if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
+/** Tables of the five big leagues and the Champions League from ESPN; scorers stay from the file. */
+private fun withEspnTables(saved: List<JSONObject>): List<JSONObject> {
+    val byId = LinkedHashMap<String, JSONObject>()
+    saved.forEach { byId[it.optString("id")] = it }
+    listOf(
+        Triple("PL", "eng.1", "الدوري الإنجليزي"), Triple("PD", "esp.1", "الدوري الإسباني"),
+        Triple("SA", "ita.1", "الدوري الإيطالي"), Triple("BL1", "ger.1", "الدوري الألماني"),
+        Triple("FL1", "fra.1", "الدوري الفرنسي"), Triple("CL", "uefa.champions", "دوري أبطال أوروبا"),
+    ).forEach { (id, slug, name) ->
+        runCatching {
+            val connection = URL("https://site.api.espn.com/apis/v2/sports/soccer/$slug/standings").openConnection()
+            connection.connectTimeout = 8000
+            connection.readTimeout = 8000
+            val board = JSONObject(connection.getInputStream().bufferedReader().use { it.readText() })
+            val groups = board.getJSONArray("children").objects().map { child ->
+                val rows = child.getJSONObject("standings").getJSONArray("entries").objects().map { entry ->
+                    val team = entry.getJSONObject("team")
+                    val stats = entry.getJSONArray("stats").objects().associateBy { it.optString("name") }
+                    fun stat(key: String) = stats[key]?.optString("displayValue").orEmpty()
+                    JSONObject().put("rank", stat("rank")).put("team", team.optString("displayName"))
+                        .put("logo", team.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty())
+                        .put("played", stat("gamesPlayed")).put("diff", stat("pointDifferential")).put("points", stat("points"))
+                }.sortedBy { it.optString("rank").toIntOrNull() ?: 999 }
+                JSONObject().put("name", "").put("rows", JSONArray(rows))
+            }
+            val league = byId[id] ?: JSONObject().put("id", id).put("name", name)
+            league.put("groups", JSONArray(groups)).put("error", "")
+            if (league.optString("logo").isEmpty()) {
+                league.put("logo", board.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty())
+            }
+            byId[id] = league
+        }
+    }
+    return byId.values.toList()
+}
+
 /** Club crests may be SVG files. */
 @Composable
 internal fun crest(url: String) = coil.request.ImageRequest.Builder(LocalContext.current)
@@ -52,12 +88,13 @@ internal fun StandingsScreen(lang: String, onBack: () -> Unit) {
         leagues = withContext(Dispatchers.IO) {
             val cache = File(ctx.filesDir, "standings.json")
             fun parse(t: String) = JSONObject(t).optJSONArray("leagues").objects()
-            try {
+            val saved = try {
                 val text = URL(STANDINGS_URL).readText()
                 parse(text).also { cache.writeText(text) }
             } catch (_: Exception) {
                 runCatching { parse(cache.readText()) }.getOrDefault(emptyList())
             }
+            withEspnTables(saved)
         }
     }
 

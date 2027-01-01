@@ -12,6 +12,18 @@ import java.util.concurrent.TimeUnit
 /** Wires the real network, the saved keys and the source order together. One instance per process. */
 object LineupProvider {
     @Volatile private var instance: LineupService? = null
+    @Volatile private var espn: EspnSource? = null
+
+    suspend fun expected(context: Context, q: MatchQuery): SideLineups? {
+        get(context) // creates the sources
+        return try {
+            espn?.expected(q)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun get(context: Context): LineupService = instance ?: synchronized(this) {
         instance ?: create(context.applicationContext).also { instance = it }
@@ -54,7 +66,7 @@ object LineupProvider {
         return LineupService(
             listOf(
                 ApiFootballSource({ store.apiFootballKey }, http),
-                EspnSource(http),
+                EspnSource(http).also { espn = it },
                 SportApiSource({ store.sportApiKey }, http),
                 FootballDataSource({ store.footballDataKey }, http),
                 feed,

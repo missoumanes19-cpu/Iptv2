@@ -31,6 +31,7 @@ import com.anes.tv.matches.MatchQuery
 import com.anes.tv.matches.MatchStatus
 import com.anes.tv.matches.NoLineupReason
 import com.anes.tv.matches.Pitch
+import com.anes.tv.matches.SideLineups
 import com.anes.tv.matches.SimpleMatch
 import com.anes.tv.matches.TitleQuery
 import com.anes.tv.matches.statusNow
@@ -43,6 +44,7 @@ internal fun LineupDialog(
     match: SimpleMatch?,
     title: String,
     scheduleLoading: Boolean,
+    candidates: List<SimpleMatch>,
     onClose: () -> Unit,
 ) {
     val named = remember(title) { TitleQuery.parse(title) }
@@ -50,7 +52,14 @@ internal fun LineupDialog(
     val scheduled = match?.takeIf {
         named == null || (FixtureIdentity.sameTeam(named.home, it.homeTeam) && FixtureIdentity.sameTeam(named.away, it.awayTeam))
     }
-    val query = scheduled?.toQuery() ?: named
+    // When the channel name does not say which match is on, the viewer picks it from the list.
+    var picked by remember(title) { mutableStateOf<SimpleMatch?>(null) }
+    val shownMatch = picked ?: scheduled
+    val query = shownMatch?.toQuery() ?: named
+    val choices = remember(candidates) {
+        val now = System.currentTimeMillis()
+        candidates.filter { it.startTimeMs - now in -24 * 3_600_000L..72 * 3_600_000L }.sortedBy { it.startTimeMs }
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(lang)) {
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -72,9 +81,17 @@ internal fun LineupDialog(
                             TextButton(onClick = onClose) { Text("✕") }
                         }
                         when {
-                            query != null -> LineupContent(lang, scheduled, query)
+                            query != null -> LineupContent(lang, shownMatch, query)
                             scheduleLoading -> Loading(lang)
-                            else -> Message(tr(lang, "تعذر تحديد المباراة الصحيحة", "Match introuvable", "Exact match not found"))
+                            choices.isEmpty() -> Message(tr(lang, "لا توجد مباريات قريبة", "Aucun match proche", "No matches soon"))
+                            else -> {
+                                Message(tr(lang, "اختر المباراة", "Choisissez le match", "Pick the match"))
+                                choices.forEach { m ->
+                                    OutlinedButton(onClick = { picked = m }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("${m.homeTeam} — ${m.awayTeam}  •  ${m.date} ${m.time}", textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -119,6 +136,35 @@ internal fun LineupContent(lang: String, match: SimpleMatch?, query: MatchQuery)
     }
     if (shown.startTimeMs > 0L) {
         Note("$score • $status • ${shown.date}" + if (shown.league.isNotEmpty()) " • ${shown.league}" else "")
+    }
+
+    // Any match that has not finished and has no official elevens yet.
+    val early = !found.hasLineup && (shown.startTimeMs <= 0L ||
+        shown.statusNow(now).let { it == MatchStatus.UPCOMING || it == MatchStatus.LIVE })
+    if (early) {
+        var loading by remember(query.cacheKey) { mutableStateOf(true) }
+        var guess by remember(query.cacheKey) { mutableStateOf<SideLineups?>(null) }
+        LaunchedEffect(query.cacheKey, retry) {
+            loading = true
+            guess = LineupProvider.expected(context, query)
+            loading = false
+        }
+        if (loading) {
+            Loading(lang)
+            return
+        }
+        val side = guess
+        if (side != null && (side.home != null || side.away != null)) {
+            Message(tr(lang, "تشكيلة متوقعة (ليست رسمية)", "Composition probable (non officielle)", "Expected line-up (not official)"))
+            Note(tr(lang, "من آخر مباراة لكل فريق. الرسمية تظهر قبل المباراة بنحو ساعة.",
+                "D'après le dernier match de chaque équipe. L'officielle sort environ une heure avant.",
+                "From each team's last match. The official one appears about an hour before kick-off."))
+            Pitch(shown.copy(homeLineup = side.home, awayLineup = side.away), lang)
+            TextButton(onClick = { retry++ }, modifier = Modifier.fillMaxWidth()) {
+                Text(tr(lang, "تحديث", "Actualiser", "Refresh"))
+            }
+            return
+        }
     }
 
     if (!found.hasLineup) {
