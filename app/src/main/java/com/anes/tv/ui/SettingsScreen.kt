@@ -247,6 +247,19 @@ private fun <T> Chips(options: List<Pair<T, String>>, current: T, onPick: (T) ->
 }
 
 @Composable
+private fun SecretField(label: String, initial: String, onChange: (String) -> Unit) {
+    var value by remember { mutableStateOf(initial) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = { value = it; onChange(it) },
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        modifier = Modifier.fillMaxWidth().dpadExit(),
+    )
+}
+
+@Composable
 private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     TvCard({ onChange(!checked) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), background = Color.Transparent) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -541,9 +554,18 @@ private fun SettingsScreenContent(vm: MainViewModel, onBack: () -> Unit, onFeatu
             )
         }
     }
+    val lineupKeysCard: @Composable () -> Unit = {
+        SettingCard(t("مصادر التشكيلة (اختياري)", "Line-up sources (optional)"), Icons.Default.Info) {
+            Label(t("ESPN يعمل دون مفتاح. المفاتيح تبقى على هذا الجهاز.", "ESPN needs no key. Keys stay on this device."))
+            SecretField("API-Football", store.apiFootballKey) { store.apiFootballKey = it }
+            SecretField("SportAPI", store.sportApiKey) { store.sportApiKey = it }
+            SecretField("football-data.org", store.footballDataKey) { store.footballDataKey = it }
+        }
+    }
     val generalCard: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         languageCard()
+        lineupKeysCard()
         SettingCard(t("عام", "General"), Icons.Default.Settings) {
             ToggleRow(t("التحديث التلقائي من السيرفر", "Auto-update from server"), null, autoUpdate) {
                 autoUpdate = it; store.autoUpdate = it

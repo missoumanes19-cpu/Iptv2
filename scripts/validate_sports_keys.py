@@ -1,36 +1,62 @@
 #!/usr/bin/env python3
-"""Validate GitHub Actions sports API secrets without printing secret values."""
+"""Check every match data source used by the project, without printing secrets or response bodies."""
+import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
+FEED = "https://raw.githubusercontent.com/missoumanes19-cpu/Iptv2/main/"
 
-def check(name: str, url: str, header: str) -> bool:
-    key = os.environ.get(name, "").strip()
-    if not key:
-        print(f"{name}: MISSING (secret is not configured or was not passed to the job)")
-        return False
-    req = urllib.request.Request(url, headers={header: key, "User-Agent": "ANES-TV-Key-Validator/1.0"})
+
+def check(label, url, secret=None, header=None, expect=None, optional=False):
+    """Returns False when the source is unusable. An optional source without a key is skipped."""
+    headers = {"User-Agent": "ANES-TV-Source-Validator/1.0"}
+    if secret:
+        key = os.environ.get(secret, "").strip()
+        if not key:
+            print(f"{label}: {'SKIPPED' if optional else 'MISSING'} (secret {secret} is not configured)")
+            return optional
+        headers[header] = key
     try:
-        with urllib.request.urlopen(req, timeout=20) as response:
-            ok = 200 <= response.status < 300
-            print(f"{name}: {'VALID' if ok else 'REJECTED'} (HTTP {response.status})")
-            return ok
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as response:
+            body = json.load(response)
+        # API-Football answers HTTP 200 for a wrong key and reports it in "errors".
+        if isinstance(body, dict) and body.get("errors"):
+            print(f"{label}: REJECTED (the provider returned an error: key, quota or plan)")
+            return False
+        if expect is not None and not (isinstance(body, dict) and expect in body):
+            print(f"{label}: UNEXPECTED RESPONSE")
+            return False
+        print(f"{label}: OK")
+        return True
     except urllib.error.HTTPError as exc:
-        # Never print response bodies; providers may echo request metadata.
-        print(f"{name}: REJECTED (HTTP {exc.code})")
-        return False
+        print(f"{label}: REJECTED (HTTP {exc.code})")
     except Exception as exc:
-        print(f"{name}: UNAVAILABLE ({type(exc).__name__}); check network/provider status")
-        return False
+        print(f"{label}: UNAVAILABLE ({type(exc).__name__})")
+    return False
 
 
-results = [
-    check("APIFOOTBALL_KEY", "https://v3.football.api-sports.io/status", "x-apisports-key"),
-    check("FOOTBALLDATA_KEY", "https://api.football-data.org/v4/competitions/PL", "X-Auth-Token"),
-]
-if not all(results):
-    print("One or more credentials could not be validated. Secret values were not displayed.")
-    sys.exit(1)
-print("All configured sports API credentials passed their provider-specific checks.")
+def main():
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    results = [
+        check("API-Football", "https://v3.football.api-sports.io/status",
+              "APIFOOTBALL_KEY", "x-apisports-key", expect="response"),
+        check("ESPN", "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard", expect="events"),
+        check("SportAPI", f"https://sportapi.ai/api/fixtures/date/{today}",
+              "SPORTAPI_KEY", "X-Api-Key", expect="data", optional=True),
+        check("football-data.org", "https://api.football-data.org/v4/competitions/PL",
+              "FOOTBALLDATA_KEY", "X-Auth-Token", expect="code"),
+        check("ANES feed matches.json", FEED + "matches.json"),
+        check("ANES feed lineups.json", FEED + "lineups.json"),
+    ]
+    if not all(results):
+        print("One or more sources failed. Secret values were not displayed.")
+        return 1
+    print("All checked sources passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

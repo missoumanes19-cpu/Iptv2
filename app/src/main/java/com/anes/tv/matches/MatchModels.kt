@@ -1,6 +1,6 @@
 package com.anes.tv.matches
 
-enum class MatchStatus { UPCOMING, LIVE, FINISHED }
+enum class MatchStatus { UPCOMING, LIVE, FINISHED, POSTPONED, CANCELLED }
 
 data class SimpleMatch(
     val id: String,
@@ -45,9 +45,10 @@ val FINISHED_PHASES = setOf("FT", "AET", "PEN", "CANC", "ABD", "AWD", "WO")
 private val LIVE_PHASES = setOf("1H", "HT", "2H", "ET", "BT", "P", "LIVE", "INT", "SUSP")
 
 fun SimpleMatch.statusNow(nowMs: Long): MatchStatus = when (phase) {
+    "PST" -> MatchStatus.POSTPONED
+    "CANC", "ABD" -> MatchStatus.CANCELLED
     in FINISHED_PHASES -> MatchStatus.FINISHED
     in LIVE_PHASES -> MatchStatus.LIVE
-    "PST" -> MatchStatus.UPCOMING
     else -> statusAt(startTimeMs, nowMs)
 }
 

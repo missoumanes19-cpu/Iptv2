@@ -174,6 +174,7 @@ class PlayerActivity : ComponentActivity() {
     private var lineupMatch by mutableStateOf<SimpleMatch?>(null)
     private var lineupArchive by mutableStateOf<List<SimpleMatch>>(emptyList())
     private var matchLoadJob: Job? = null
+    private var scheduleLoading by mutableStateOf(false)
     private var tracks by mutableStateOf(Tracks.EMPTY)
     private var tracksDialog by mutableStateOf<Int?>(null)
     private var isFav by mutableStateOf(false)
@@ -572,6 +573,7 @@ class PlayerActivity : ComponentActivity() {
     /** Loads the cached fixtures immediately, then refreshes them in the background. */
     private fun loadMatchSchedule() {
         matchLoadJob?.cancel()
+        scheduleLoading = true
         matchLoadJob = lifecycleScope.launch {
             val repo = MatchRepository(applicationContext, store)
             val cached = withContext(Dispatchers.IO) { repo.cached() }
@@ -588,6 +590,7 @@ class PlayerActivity : ComponentActivity() {
                 matchCache = fresh
                 if (queue.isNotEmpty()) updateLineupMatch(current, fresh)
             }
+            scheduleLoading = false
         }
     }
 
@@ -624,10 +627,13 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         val candidates = lineupList(matches)
-        val now = System.currentTimeMillis() / 1000
-        val programme = epg.firstOrNull { it.startSec <= now && now < it.endSec }?.title.orEmpty()
         // Both teams must be named. Fixture ID + date keep repeated meetings distinct.
-        lineupMatch = com.anes.tv.matches.TeamMatcher.find("${ch.name} ${ch.group} $programme", candidates)
+        lineupMatch = com.anes.tv.matches.TeamMatcher.find("${ch.name} ${ch.group} ${currentProgramme()}", candidates)
+    }
+
+    private fun currentProgramme(): String {
+        val now = System.currentTimeMillis() / 1000
+        return epg.firstOrNull { it.startSec <= now && now < it.endSec }?.title.orEmpty()
     }
 
     private fun savePosition() {
@@ -1498,6 +1504,8 @@ class PlayerActivity : ComponentActivity() {
             lineupEnabled = current.kind == Kind.LIVE && current.category == ChannelCategory.SPORTS,
             lineupMatch = lineupMatch,
             lineupCandidates = lineupList(matchCache),
+            lineupTitle = "${current.name} | ${currentProgramme()}",
+            lineupScheduleLoading = scheduleLoading,
         )
         val actions = ChromeActions(
             onLineupOpen = { loadMatchSchedule() },

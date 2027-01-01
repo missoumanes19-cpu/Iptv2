@@ -395,7 +395,7 @@ private fun MatchDetails(m: SimpleMatch, lang: String, onClose: () -> Unit) {
                 Text("${m.date}  ${m.time}")
                 if (m.round.isNotEmpty()) Text(m.round)
                 if (m.venue.isNotEmpty()) Text(m.venue)
-                Pitch(m, lang)
+                com.anes.tv.ui.LineupContent(lang, m, m.toQuery())
                 listOf(m.homeTeam to m.homeRecent, m.awayTeam to m.awayRecent).forEach { (team, list) ->
                     Text(tr(lang, "آخر نتائج $team", "Derniers résultats : $team", "Recent results: $team"), style = MaterialTheme.typography.titleSmall)
                     if (list.isEmpty()) Text(tr(lang, "لا توجد نتائج محفوظة بعد", "Pas encore de résultats", "No saved results yet"))
@@ -441,6 +441,8 @@ private fun StatusBadge(status: MatchStatus, msLeft: Long, lang: String) {
             if (soon) Pair(formatCountdown(msLeft), Color(0xFF1E88E5))
             else Pair(tr(lang, "قادمة", "À venir", "Upcoming"), Color(0xFF546E7A))
         MatchStatus.FINISHED -> Pair(tr(lang, "انتهت", "Terminé", "Finished"), Color(0xFF616161))
+        MatchStatus.POSTPONED -> Pair(tr(lang, "مؤجلة", "Reporté", "Postponed"), Color(0xFF8D6E63))
+        MatchStatus.CANCELLED -> Pair(tr(lang, "ملغاة", "Annulé", "Cancelled"), Color(0xFF8D6E63))
     }
     Box(
         Modifier

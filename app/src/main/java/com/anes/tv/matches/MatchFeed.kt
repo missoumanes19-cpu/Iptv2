@@ -103,7 +103,8 @@ object MatchParser {
                 // Skip a broken entry.
             }
         }
-        return out.sortedBy { it.startTimeMs }
+        val now = System.currentTimeMillis()
+        return out.map { it.copy(status = it.statusNow(now)) }.sortedBy { it.startTimeMs }
     }
 
     private fun recent(o: JSONObject, name: String): List<Recent> {
@@ -138,10 +139,12 @@ object MatchParser {
         val phase = when (o.optString("status")) {
             "LIVE" -> "LIVE"
             "FINISHED" -> "FT"
+            "POSTPONED" -> "PST"
+            "CANCELLED" -> "CANC"
             else -> ""
         }
 
-        return SimpleMatch(
+        val parsed = SimpleMatch(
             id = id,
             league = league,
             homeTeam = home,
@@ -162,6 +165,7 @@ object MatchParser {
             homeLogo = o.optString("homeLogo"),
             awayLogo = o.optString("awayLogo"),
         )
+        return parsed.copy(status = parsed.statusNow(now))
     }
 
     /**

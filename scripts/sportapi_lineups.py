@@ -5,13 +5,13 @@ Requests are made only around kick-off and are capped per day. The key is never 
 """
 import json
 import os
-import re
 import time
-import unicodedata
 import urllib.error
 import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+from team_names import same
 
 BASE = "https://sportapi.ai/api/"
 DAILY_LIMIT = int(os.environ.get("SPORTAPI_DAILY_LIMIT", "200"))  # free plan: 1000 a day, 7000 a month
@@ -27,16 +27,6 @@ def load(name, default):
 def save(name, data):
     with open(name, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-def norm(name):
-    text = unicodedata.normalize("NFKD", name.lower()).encode("ascii", "ignore").decode()
-    return " ".join(w for w in re.split(r"[^a-z0-9]+", text) if w and w not in {"fc", "cf", "afc", "sc"})
-
-
-def same(a, b):
-    a, b = norm(a), norm(b)
-    return bool(a and b) and (a in b or b in a)
 
 
 def row(position):
@@ -77,6 +67,7 @@ def main():
     now = time.time()
     wanted = [m for m in matches
               if not (m.get("homeLineup") and m.get("awayLineup"))
+              and m.get("status") not in ("POSTPONED", "CANCELLED")
               and -3 * 3600 < m["startTimeMs"] / 1000 - now < 3600]
     if not wanted:
         print("SportAPI: no match needs a line-up now")
@@ -115,10 +106,13 @@ def main():
         if fixture_id is None:
             continue
         answer = api(f"fixtures/{fixture_id}/lineups")
-        if not answer.get("available"):
+        data = answer.get("data") or {}
+        # Never store a predicted eleven, whichever way the provider flags it.
+        if not answer.get("available") or any(
+                d.get("predicted") or d.get("confirmed") is False for d in (answer, data)):
             continue
         for side, field in (("home", "homeLineup"), ("away", "awayLineup")):
-            result = lineup((answer.get("data") or {}).get(side) or {})
+            result = lineup(data.get(side) or {})
             if result and not match.get(field):
                 match[field] = result
                 changed = True

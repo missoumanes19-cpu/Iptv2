@@ -88,6 +88,9 @@ class ChromeData(
     val lineupEnabled: Boolean = false,
     val lineupMatch: SimpleMatch? = null,
     val lineupCandidates: List<SimpleMatch> = emptyList(),
+    /** Channel and programme text, used when the fixture is not in the schedule. */
+    val lineupTitle: String = "",
+    val lineupScheduleLoading: Boolean = false,
 )
 
 /** What the overlay asks the player to do. */
@@ -169,7 +172,7 @@ fun PlayerChrome(d: ChromeData, a: ChromeActions, visible: Boolean, modifier: Mo
         // Kept outside the auto-hiding controls so the panel stays until it is closed.
         var lineupOpen by androidx.compose.runtime.remember(d.curIndex) { androidx.compose.runtime.mutableStateOf(false) }
         if (lineupOpen && d.live && d.lineupEnabled) {
-            LineupDialog(d.lang, d.lineupMatch) { lineupOpen = false }
+            LineupDialog(d.lang, d.lineupMatch, d.lineupTitle, d.lineupScheduleLoading) { lineupOpen = false }
         }
         if (d.live) {
             // One overlay for live channels in every control style; films and series keep theirs.

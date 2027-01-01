@@ -6,6 +6,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -16,16 +23,27 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anes.tv.i18n.layoutDirectionFor
 import com.anes.tv.i18n.tr
+import com.anes.tv.matches.LineupProvider
+import com.anes.tv.matches.LineupResult
+import com.anes.tv.matches.MatchQuery
+import com.anes.tv.matches.MatchStatus
+import com.anes.tv.matches.NoLineupReason
 import com.anes.tv.matches.Pitch
 import com.anes.tv.matches.SimpleMatch
+import com.anes.tv.matches.TitleQuery
+import com.anes.tv.matches.statusNow
+import com.anes.tv.matches.toQuery
 
-/** One-button lineup view. It never asks the viewer to search or choose another fixture. */
+/** One-button lineup view. It never asks the viewer to search or choose another fixture or source. */
 @Composable
 internal fun LineupDialog(
     lang: String,
     match: SimpleMatch?,
+    title: String,
+    scheduleLoading: Boolean,
     onClose: () -> Unit,
 ) {
+    val query = match?.toQuery() ?: remember(title) { TitleQuery.parse(title) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(lang)) {
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -36,41 +54,151 @@ internal fun LineupDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val title = match?.let {
-                                val score = if (it.homeScore != null && it.awayScore != null) "${it.homeScore} : ${it.awayScore}" else it.time
-                                "${it.homeTeam}   $score   ${it.awayTeam}"
-                            } ?: tr(lang, "تشكيلة المباراة", "Compositions", "Line-ups")
-                            Text(title, Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                query?.let { "${it.home}  —  ${it.away}" }
+                                    ?: tr(lang, "تشكيلة المباراة", "Compositions", "Line-ups"),
+                                Modifier.weight(1f),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             TextButton(onClick = onClose) { Text("✕") }
                         }
-                        Text(
-                            match?.let { "${it.date} • ${it.league}" }
-                                ?: tr(lang, "تعذر تحديد المباراة الصحيحة", "Match introuvable", "Exact match not found"),
-                            Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (match == null || (match.homeLineup == null && match.awayLineup == null)) {
-                            Text(
-                                tr(lang, "التشكيلة غير متوفرة", "Composition indisponible", "Line-up unavailable"),
-                                Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        } else {
-                            Pitch(match, lang)
-                            if (match.homeLineup == null || match.awayLineup == null) {
-                                Text(
-                                    tr(lang, "تشكيلة أحد الفريقين غير متوفرة", "Composition d'une équipe indisponible", "One team's line-up is unavailable"),
-                                    Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                        when {
+                            query != null -> LineupContent(lang, match, query)
+                            scheduleLoading -> Loading(lang)
+                            else -> Message(tr(lang, "تعذر تحديد المباراة الصحيحة", "Match introuvable", "Exact match not found"))
                         }
                     }
                 }
             }
         }
     }
+}
+
+/** Searches every source for [query] and shows the first verified line-up. */
+@Composable
+internal fun LineupContent(lang: String, match: SimpleMatch?, query: MatchQuery) {
+    val context = LocalContext.current
+    var retry by remember(query.cacheKey) { mutableIntStateOf(0) }
+    var result by remember(query.cacheKey) { mutableStateOf<LineupResult?>(null) }
+    var searching by remember(query.cacheKey) { mutableStateOf(true) }
+    LaunchedEffect(query.cacheKey, retry) {
+        searching = true
+        while (true) {
+            result = LineupProvider.get(context).find(query, force = retry > 0 && searching)
+            searching = false
+            // Keep a running match up to date; the service's short cache prevents extra requests.
+            val f = result?.fixture ?: break
+            if (f.phase !in setOf("1H", "HT", "2H", "ET", "BT", "P", "LIVE", "INT", "SUSP")) break
+            kotlinx.coroutines.delay(125_000L)
+        }
+    }
+    val found = result
+    if (searching || found == null) {
+        Loading(lang)
+        return
+    }
+
+    val shown = merged(match, query, found)
+    val score = if (shown.homeScore != null && shown.awayScore != null) "${shown.homeScore} : ${shown.awayScore}" else shown.time
+    val now = System.currentTimeMillis()
+    val status = when (shown.statusNow(now)) {
+        MatchStatus.LIVE -> tr(lang, "مباشر", "En direct", "Live")
+        MatchStatus.UPCOMING -> tr(lang, "قادمة", "À venir", "Upcoming")
+        MatchStatus.FINISHED -> tr(lang, "انتهت", "Terminé", "Finished")
+        MatchStatus.POSTPONED -> tr(lang, "مؤجلة", "Reporté", "Postponed")
+        MatchStatus.CANCELLED -> tr(lang, "ملغاة", "Annulé", "Cancelled")
+    }
+    Note("$score • $status • ${shown.date}" + if (shown.league.isNotEmpty()) " • ${shown.league}" else "")
+
+    if (!found.hasLineup) {
+        Message(tr(lang, "التشكيلة غير متوفرة", "Composition indisponible", "Line-up unavailable"))
+        Note(
+            when (found.reason) {
+                NoLineupReason.OFFLINE -> tr(lang, "لا يوجد اتصال بالإنترنت", "Pas de connexion", "No internet connection")
+                NoLineupReason.TOO_EARLY -> tr(lang, "لم تُعلن بعد، تُنشر قبل المباراة بنحو ساعة", "Pas encore annoncée", "Not announced yet")
+                NoLineupReason.POSTPONED -> tr(lang, "المباراة مؤجلة", "Match reporté", "Match postponed")
+                NoLineupReason.CANCELLED -> tr(lang, "المباراة ملغاة", "Match annulé", "Match cancelled")
+                NoLineupReason.SOURCES_FAILED -> tr(lang, "تعذر الاتصال بالمصادر", "Sources injoignables", "The sources could not be reached")
+                else -> tr(lang, "لا توجد تشكيلة موثوقة في المصادر", "Aucune composition fiable", "No source has a reliable line-up")
+            },
+        )
+        TextButton(onClick = { retry++ }, modifier = Modifier.fillMaxWidth()) {
+            Text(tr(lang, "إعادة المحاولة", "Réessayer", "Retry"))
+        }
+        return
+    }
+
+    if (shown.statusNow(now) == MatchStatus.FINISHED && now - shown.startTimeMs > 6 * 3_600_000L) {
+        Note(tr(lang, "تشكيلة مباراة سابقة بتاريخ ${shown.date}", "Composition du match du ${shown.date}", "Line-up of the match played ${shown.date}"))
+    }
+    Pitch(shown, lang)
+    if (!found.complete) {
+        Note(tr(lang, "تشكيلة أحد الفريقين غير متوفرة", "Composition d'une équipe indisponible", "One team's line-up is unavailable"))
+    }
+    val kind = if (found.confirmed) {
+        tr(lang, "تشكيلة رسمية", "Composition officielle", "Official line-up")
+    } else {
+        tr(lang, "تشكيلة معلنة، غير مؤكدة رسمياً", "Composition non confirmée", "Reported, not officially confirmed")
+    }
+    Note("$kind • ${found.sources.joinToString(" + ")}")
+}
+
+/** The schedule entry updated with what the sources say now. */
+private fun merged(match: SimpleMatch?, query: MatchQuery, found: LineupResult): SimpleMatch {
+    val f = found.fixture
+    val start = f?.startMs ?: match?.startTimeMs ?: query.startMs
+    val local = start?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()) }
+    val base = match ?: SimpleMatch(
+        id = query.id,
+        league = f?.league.orEmpty(),
+        homeTeam = query.home,
+        awayTeam = query.away,
+        date = query.date,
+        time = "",
+        startTimeMs = start ?: 0L,
+        status = MatchStatus.UPCOMING,
+    )
+    return base.copy(
+        date = local?.toLocalDate()?.toString() ?: base.date,
+        time = local?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) ?: base.time,
+        startTimeMs = start ?: base.startTimeMs,
+        phase = f?.phase?.ifEmpty { null } ?: base.phase,
+        homeScore = f?.homeScore ?: base.homeScore,
+        awayScore = f?.awayScore ?: base.awayScore,
+        minute = f?.minute ?: base.minute,
+        // Only what the search verified; never whatever happened to be in the old schedule file.
+        homeLineup = found.home,
+        awayLineup = found.away,
+    )
+}
+
+@Composable
+private fun Loading(lang: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator()
+        Note(tr(lang, "جارٍ البحث عن التشكيلة...", "Recherche de la composition...", "Searching for the line-up..."))
+    }
+}
+
+@Composable
+private fun Message(text: String) {
+    Text(
+        text,
+        Modifier.fillMaxWidth().padding(vertical = 20.dp),
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.titleMedium,
+    )
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(
+        text,
+        Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

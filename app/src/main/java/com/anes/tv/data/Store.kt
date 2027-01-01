@@ -118,6 +118,17 @@ class Store(context: Context) {
         get() = sp.getString("os_pass", "") ?: ""
         set(v) { sp.edit().putString("os_pass", v).apply() }
 
+    /** Optional sports-data keys typed by the user. They stay on the device and are never built into the APK. */
+    var apiFootballKey: String
+        get() = sp.getString("apifootball_key", "") ?: ""
+        set(v) { sp.edit().putString("apifootball_key", v.trim()).apply() }
+    var sportApiKey: String
+        get() = sp.getString("sportapi_key", "") ?: ""
+        set(v) { sp.edit().putString("sportapi_key", v.trim()).apply() }
+    var footballDataKey: String
+        get() = sp.getString("footballdata_key", "") ?: ""
+        set(v) { sp.edit().putString("footballdata_key", v.trim()).apply() }
+
     /** ARGB background color; the alpha byte is the opacity */
     var subtitleBg: Int
         get() = sp.getInt("sub_bg", 0x80000000.toInt())
