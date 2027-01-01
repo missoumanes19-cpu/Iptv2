@@ -73,7 +73,7 @@ import com.anes.tv.data.ProfileType
 import com.anes.tv.data.Store
 
 /** Pages inside the servers screen; [SrvPage.HOME] is the source picker. */
-private enum class SrvPage { HOME, XTREAM, M3U, STALKER, ONLINE, SAVED_XTREAM, SAVED_M3U, SAVED_STALKER }
+private enum class SrvPage { HOME, XTREAM, M3U, STALKER, ONLINE, SAVED_XTREAM, SAVED_M3U, SAVED_STALKER, EPG }
 
 private val LightBlue = Color(0xFFA5C8FF)
 private val CardBlue = Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF1E40AF)))
@@ -105,6 +105,7 @@ fun ServersScreen(
         SrvPage.STALKER -> "Stalker Portal"
         SrvPage.ONLINE -> stringResource(R.string.card_online)
         SrvPage.SAVED_XTREAM, SrvPage.SAVED_M3U, SrvPage.SAVED_STALKER -> stringResource(R.string.saved_servers_title)
+        SrvPage.EPG -> "EPG"
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -121,7 +122,9 @@ fun ServersScreen(
                     onM3u = { go(SrvPage.M3U) },
                     onStalker = { go(SrvPage.STALKER) },
                     onOnline = { go(SrvPage.ONLINE) },
+                    onEpg = { go(SrvPage.EPG) },
                 )
+                SrvPage.EPG -> EpgPage(vm)
                 SrvPage.XTREAM -> XtreamPage(vm, busy, profiles.count { it.type == ProfileType.XTREAM && vm.onlineProfiles().none { online -> online.key == it.key } }, onConnected) { go(SrvPage.SAVED_XTREAM) }
                 SrvPage.M3U -> M3uPage(vm, busy, onConnected, profiles.count { it.type == ProfileType.M3U_URL || it.type == ProfileType.M3U_FILE }) { go(SrvPage.SAVED_M3U) }
                 SrvPage.STALKER -> StalkerPage(vm, busy, onConnected, profiles.count { it.type == ProfileType.STALKER }) { go(SrvPage.SAVED_STALKER) }
@@ -173,6 +176,7 @@ private fun HomePage(
     onM3u: () -> Unit,
     onStalker: () -> Unit,
     onOnline: () -> Unit,
+    onEpg: () -> Unit,
 ) {
     if (LocalUiStyle.current != "classic") {
         Text(stringResource(R.string.source_current, activeName ?: stringResource(R.string.source_none)), color = MaterialTheme.colorScheme.primary)
@@ -181,6 +185,7 @@ private fun HomePage(
             SourceCard(Modifier.width(190.dp), Icons.Default.Link, "M3U", "Link / File", onM3u)
             SourceCard(Modifier.width(190.dp), Icons.Default.Router, "Stalker Portal", "Portal • MAC", onStalker)
             SourceCard(Modifier.width(190.dp), Icons.Default.CloudDone, stringResource(R.string.card_online), "Auto update", onOnline)
+            SourceCard(Modifier.width(190.dp), Icons.Default.Dns, "EPG", "TV Guide", onEpg)
         }
         return
     }
@@ -196,7 +201,8 @@ private fun HomePage(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         SourceCard(Modifier.weight(1f), Icons.Default.CloudDone, stringResource(R.string.card_online), "Auto update", onOnline)
-        Spacer(Modifier.weight(2f))
+        SourceCard(Modifier.weight(1f), Icons.Default.Dns, "EPG", "TV Guide", onEpg)
+        Spacer(Modifier.weight(1f))
     }
 }
 

@@ -134,6 +134,16 @@ class ApiFootballSource(
             call("fixtures?id=$ownId").objects().map(::info)
                 .firstOrNull { FixtureIdentity.matches(q, it, byOwnId = true) }?.let { return it }
         }
+        if (q.season != null) {
+            val league = when (FixtureIdentity.competition(q.league)) {
+                "eng.1" -> 39
+                "esp.1" -> 140
+                else -> return null
+            }
+            return call("fixtures?league=$league&season=${q.season}").objects()
+                .mapNotNull { runCatching { info(it) }.getOrNull() }
+                .filter { FixtureIdentity.matches(q, it, zone = zone) }.singleOrNull()
+        }
         val path = if (q.startMs != null) "fixtures?date=${day(q)}&timezone=UTC" else "fixtures?date=${q.date}&timezone=${URLEncoder.encode(zone.id, "UTF-8")}"
         return call(path).objects().mapNotNull { runCatching { info(it) }.getOrNull() }
             .filter { FixtureIdentity.matches(q, it, zone = zone) }.singleOrNull()
@@ -160,7 +170,10 @@ class ApiFootballSource(
 }
 
 /** ESPN's public (undocumented) soccer endpoints. No key. */
-class EspnSource(private val http: LineupHttp) : LineupSource {
+class EspnSource(
+    private val http: LineupHttp,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : LineupSource {
     override val id = "espn"
     override val label = "ESPN"
 
@@ -207,26 +220,41 @@ class EspnSource(private val http: LineupHttp) : LineupSource {
 
     override suspend fun locate(q: MatchQuery, knownId: String?): FixtureInfo? {
         val ownId = knownId ?: q.id.takeIf { it.startsWith("espn") }?.removePrefix("espn")
-        val date = day(q)
-        val span = "${date.minusDays(1).format(compact)}-${date.plusDays(1).format(compact)}"
+        val spans = spans(q)
         val wanted = FixtureIdentity.competition(q.league)
         var failure: Exception? = null
         for (slug in if (wanted != null) listOf(wanted) else slugs) {
-            val events = try {
-                val board = JSONObject(http.get("$base$slug/scoreboard?dates=$span&limit=500", emptyMap()))
-                val league = board.optJSONArray("leagues")?.optJSONObject(0)?.text("name").orEmpty()
-                board.getJSONArray("events").objects().mapNotNull { runCatching { info(slug, league, it) }.getOrNull() }
-            } catch (e: SourceHttpException) {
-                failure = e // one missing competition must not stop the others
-                continue
+            for (span in spans) {
+                val events = try {
+                    val board = JSONObject(http.get("$base$slug/scoreboard?dates=$span&limit=500", emptyMap()))
+                    val league = board.optJSONArray("leagues")?.optJSONObject(0)?.text("name").orEmpty()
+                    board.getJSONArray("events").objects().mapNotNull { runCatching { info(slug, league, it) }.getOrNull() }
+                } catch (e: SourceHttpException) {
+                    failure = e // one missing competition must not stop the others
+                    continue
+                }
+                if (ownId != null) {
+                    events.firstOrNull { it.sourceId == ownId && FixtureIdentity.matches(q, it, byOwnId = true) }?.let { return it }
+                }
+                events.filter { FixtureIdentity.matches(q, it) }.singleOrNull()?.let { return it }
             }
-            if (ownId != null) {
-                events.firstOrNull { it.sourceId == ownId && FixtureIdentity.matches(q, it, byOwnId = true) }?.let { return it }
-            }
-            events.filter { FixtureIdentity.matches(q, it) }.singleOrNull()?.let { return it }
         }
         failure?.let { throw it }
         return null
+    }
+
+    /** Date ranges to ask for. A whole season is read in 60-day pieces, newest first. */
+    private fun spans(q: MatchQuery): List<String> {
+        fun span(from: LocalDate, to: LocalDate) = "${from.format(compact)}-${to.format(compact)}"
+        val season = q.season ?: return day(q).let { listOf(span(it.minusDays(1), it.plusDays(1))) }
+        val first = LocalDate.of(season, 8, 1)
+        var to = minOf(utcDate(clock()).plusDays(1), LocalDate.of(season + 1, 6, 30))
+        val out = ArrayList<String>()
+        while (to >= first) {
+            out += span(maxOf(first, to.minusDays(59)), to)
+            to = to.minusDays(60)
+        }
+        return out
     }
 
     private fun place(abbreviation: String): Pair<Int, Int> {
@@ -279,6 +307,7 @@ class SportApiSource(private val key: () -> String, private val http: LineupHttp
         JSONObject(http.get("https://sportapi.ai/api/$path", mapOf("X-Api-Key" to key().trim())))
 
     override suspend fun locate(q: MatchQuery, knownId: String?): FixtureInfo? {
+        if (q.season != null) return null // this provider can only be searched day by day
         // The provider's match calendar is kept in Central European time.
         val date = q.startMs?.let { Instant.ofEpochMilli(it).atZone(ZoneId.of("Europe/Paris")).toLocalDate().toString() } ?: q.date
         val found = call("fixtures/date/$date").getJSONArray("data").objects().mapNotNull { o ->
@@ -354,9 +383,19 @@ class FootballDataSource(private val key: () -> String, private val http: Lineup
     }
 
     override suspend fun locate(q: MatchQuery, knownId: String?): FixtureInfo? {
-        val date = day(q)
-        // dateTo is exclusive.
-        val found = call("matches?dateFrom=${date.minusDays(1)}&dateTo=${date.plusDays(2)}")
+        val path = if (q.season != null) {
+            val code = when (FixtureIdentity.competition(q.league)) {
+                "eng.1" -> "PL"
+                "esp.1" -> "PD"
+                else -> return null
+            }
+            "competitions/$code/matches?season=${q.season}"
+        } else {
+            val date = day(q)
+            // dateTo is exclusive.
+            "matches?dateFrom=${date.minusDays(1)}&dateTo=${date.plusDays(2)}"
+        }
+        val found = call(path)
             .getJSONArray("matches").objects().mapNotNull { runCatching { info(it) }.getOrNull() }
         found.firstOrNull { it.sourceId == knownId && FixtureIdentity.matches(q, it, byOwnId = true) }?.let { return it }
         return found.filter { FixtureIdentity.matches(q, it) }.singleOrNull()

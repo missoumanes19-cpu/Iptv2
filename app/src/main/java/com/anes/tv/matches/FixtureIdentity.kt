@@ -2,6 +2,7 @@ package com.anes.tv.matches
 
 import java.text.Normalizer
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
@@ -13,6 +14,8 @@ data class MatchQuery(
     val date: String,
     val startMs: Long?,
     val league: String = "",
+    /** Starting year of a league season. Set instead of a date: home v away happens once per season. */
+    val season: Int? = null,
 ) {
     val cacheKey: String get() = "$id|${FixtureIdentity.team(home)}|${FixtureIdentity.team(away)}|$date"
 }
@@ -103,6 +106,12 @@ object FixtureIdentity {
         val wanted = competition(q.league)
         val offered = competition(f.league)
         if (wanted != null && offered != null && wanted != offered) return false
+        if (q.season != null) {
+            // Without a date the competition must be confirmed, and the kick-off must fall in that season.
+            if (wanted == null || offered != wanted) return false
+            val played = Instant.ofEpochMilli(f.startMs).atZone(zone).toLocalDate()
+            return played >= LocalDate.of(q.season, 7, 1) && played < LocalDate.of(q.season + 1, 7, 1)
+        }
         if (byOwnId) return true
         val start = q.startMs
             ?: return Instant.ofEpochMilli(f.startMs).atZone(zone).toLocalDate().toString() == q.date
@@ -117,20 +126,30 @@ object TitleQuery {
     private val isoDate = Regex("\\b(20\\d{2})[-/.](\\d{1,2})[-/.](\\d{1,2})\\b")
     private val dayFirst = Regex("\\b(\\d{1,2})[-/.](\\d{1,2})[-/.](20\\d{2})\\b")
 
+    private val seasonYears = Regex("\\b(20\\d{2})\\s*[/-]\\s*(?:20)?(\\d{2})\\b")
+
+    /** Competitions where an ordered pair of teams meets exactly once a season. */
+    private val onceASeason = setOf("eng.1", "esp.1")
+
     fun parse(title: String): MatchQuery? {
-        // Without an explicit date the meeting cannot be told apart from older ones.
-        val iso = isoDate.find(title)
-        val (y, m, d) = if (iso != null) {
-            iso.destructured.toList()
-        } else {
-            val other = dayFirst.find(title) ?: return null
-            other.destructured.toList().reversed()
-        }
-        if (m.toInt() !in 1..12 || d.toInt() !in 1..31) return null
-        val date = "%04d-%02d-%02d".format(Locale.ROOT, y.toInt(), m.toInt(), d.toInt())
-        val part = title.split(segments).firstOrNull { versus.containsMatchIn(it) } ?: return null
+        val parts = title.split(segments)
+        val part = parts.firstOrNull { versus.containsMatchIn(it) } ?: return null
         val teams = part.replace(isoDate, " ").replace(dayFirst, " ").split(versus).map { it.trim() }
         if (teams.size != 2 || teams.any { it.length < 3 }) return null
-        return MatchQuery("", teams[0], teams[1], date, null)
+
+        val iso = isoDate.find(title)
+        val numbers = iso?.destructured?.toList() ?: dayFirst.find(title)?.destructured?.toList()?.reversed()
+        if (numbers != null) {
+            val (y, m, d) = numbers.map { it.toInt() }
+            if (m !in 1..12 || d !in 1..31) return null
+            return MatchQuery("", teams[0], teams[1], "%04d-%02d-%02d".format(Locale.ROOT, y, m, d), null)
+        }
+
+        // No date: a guide title such as "A vs B - English Premier League 2026/2027" still names one fixture.
+        val league = parts.map { it.trim() }.firstOrNull { FixtureIdentity.competition(it) in onceASeason } ?: return null
+        val years = seasonYears.find(title) ?: return null
+        val first = years.groupValues[1].toInt()
+        if (years.groupValues[2].toInt() != (first + 1) % 100) return null
+        return MatchQuery("", teams[0], teams[1], "season-$first", null, league, first)
     }
 }

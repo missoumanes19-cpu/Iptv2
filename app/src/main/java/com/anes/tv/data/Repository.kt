@@ -104,6 +104,52 @@ class Repository(context: Context, val store: Store) {
         }
     }
 
+    /** An external XMLTV guide, returned under the lookup key of each [channels] entry it matches. */
+    suspend fun fileEpg(file: File, channels: List<Channel>): Map<String, List<EpgItem>> = withContext(Dispatchers.IO) {
+        file.inputStream().use { readGuide(it, channels) }
+    }
+
+    /** Saves a guide to disk; the old copy stays if the new download fails or is not a guide. */
+    suspend fun downloadGuide(url: String, target: File) = withContext(Dispatchers.IO) {
+        val tmp = File(target.path + ".tmp")
+        try {
+            client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                val body = r.body
+                if (!r.isSuccessful || body == null) throw java.io.IOException("EPG HTTP ${r.code}")
+                tmp.outputStream().use { body.byteStream().copyTo(it) }
+            }
+            val gzip = tmp.inputStream().use { it.read() == 0x1f && it.read() == 0x8b }
+            if (!gzip || !tmp.renameTo(target)) throw java.io.IOException("EPG file invalid")
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private fun readGuide(stream: java.io.InputStream, channels: List<Channel>): Map<String, List<EpgItem>> {
+            val input = java.io.BufferedInputStream(stream)
+            input.mark(2)
+            val gzip = input.read() == 0x1f && input.read() == 0x8b
+            input.reset()
+            val names = HashMap<String, MutableList<String>>()
+            // Channels come before programmes in XMLTV, so the links are made at the first programme.
+            val links by lazy {
+                val index = com.anes.tv.features.EpgMatcher.Index(names)
+                channels.mapNotNull { c ->
+                    index.match(c.name, c.epgId)?.let { it to (c.epgId?.takeIf(String::isNotBlank) ?: c.id) }
+                }.groupBy({ it.first }, { it.second })
+            }
+            val now = System.currentTimeMillis() / 1000
+            val items = com.anes.tv.features.XmlTvEpg.parse(
+                if (gzip) java.util.zip.GZIPInputStream(input) else input,
+                fromSec = now - 6 * 3600, toSec = now + 48 * 3600,
+                names = names, keep = { it in links },
+            )
+            val byGuide = items.groupBy { it.channelId }
+            return buildMap {
+                byGuide.forEach { (guideId, list) -> links[guideId]?.forEach { key -> put(key, list) } }
+            }
+    }
+
     /** First guide address in a playlist header (url-tvg may list several, separated by commas). */
     private fun guideUrl(header: String) =
         Regex("""(?:url-tvg|x-tvg-url)\s*=\s*(?:"([^"]+)"|'([^']+)'|(\S+))""", RegexOption.IGNORE_CASE)

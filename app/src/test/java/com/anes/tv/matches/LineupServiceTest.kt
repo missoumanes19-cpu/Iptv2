@@ -207,4 +207,30 @@ class LineupServiceTest {
         assertEquals("Chelsea", q?.away)
         assertEquals("2026-03-01", q?.date)
     }
+
+    @Test fun seasonTitleWithoutADateFindsTheLeagueFixture() {
+        now = kickoff + 60L * 86_400_000L // a replay shown two months later
+        val q = TitleQuery.parse("beIN | Arsenal vs Chelsea - English Premier League 2025/2026")!!
+        assertEquals(2025, q.season)
+        val http = FakeHttp {
+            when {
+                "summary" in it -> espnSummary()
+                covers(it, "20260301") -> espnBoard()
+                else -> """{"events":[]}"""
+            }
+        }
+        val r = runBlocking {
+            LineupService(listOf(EspnSource(http) { now }), null) { now }.find(q)
+        }
+        assertTrue(r.complete)
+    }
+
+    private fun covers(url: String, day: String): Boolean {
+        val span = url.substringAfter("dates=").substringBefore('&').split('-')
+        return span.size == 2 && day >= span[0] && day <= span[1]
+    }
+
+    @Test fun cupTitleWithoutADateIsStillNotGuessed() {
+        assertNull(TitleQuery.parse("Arsenal vs Chelsea - English FA Cup 2025/2026"))
+    }
 }

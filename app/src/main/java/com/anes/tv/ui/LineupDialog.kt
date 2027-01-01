@@ -23,6 +23,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anes.tv.i18n.layoutDirectionFor
 import com.anes.tv.i18n.tr
+import com.anes.tv.matches.AttemptOutcome
+import com.anes.tv.matches.FixtureIdentity
 import com.anes.tv.matches.LineupProvider
 import com.anes.tv.matches.LineupResult
 import com.anes.tv.matches.MatchQuery
@@ -43,7 +45,12 @@ internal fun LineupDialog(
     scheduleLoading: Boolean,
     onClose: () -> Unit,
 ) {
-    val query = match?.toQuery() ?: remember(title) { TitleQuery.parse(title) }
+    val named = remember(title) { TitleQuery.parse(title) }
+    // The guide names home first: never accept the reverse fixture from the schedule.
+    val scheduled = match?.takeIf {
+        named == null || (FixtureIdentity.sameTeam(named.home, it.homeTeam) && FixtureIdentity.sameTeam(named.away, it.awayTeam))
+    }
+    val query = scheduled?.toQuery() ?: named
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(lang)) {
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -65,7 +72,7 @@ internal fun LineupDialog(
                             TextButton(onClick = onClose) { Text("✕") }
                         }
                         when {
-                            query != null -> LineupContent(lang, match, query)
+                            query != null -> LineupContent(lang, scheduled, query)
                             scheduleLoading -> Loading(lang)
                             else -> Message(tr(lang, "تعذر تحديد المباراة الصحيحة", "Match introuvable", "Exact match not found"))
                         }
@@ -110,7 +117,9 @@ internal fun LineupContent(lang: String, match: SimpleMatch?, query: MatchQuery)
         MatchStatus.POSTPONED -> tr(lang, "مؤجلة", "Reporté", "Postponed")
         MatchStatus.CANCELLED -> tr(lang, "ملغاة", "Annulé", "Cancelled")
     }
-    Note("$score • $status • ${shown.date}" + if (shown.league.isNotEmpty()) " • ${shown.league}" else "")
+    if (shown.startTimeMs > 0L) {
+        Note("$score • $status • ${shown.date}" + if (shown.league.isNotEmpty()) " • ${shown.league}" else "")
+    }
 
     if (!found.hasLineup) {
         Message(tr(lang, "التشكيلة غير متوفرة", "Composition indisponible", "Line-up unavailable"))
@@ -122,6 +131,19 @@ internal fun LineupContent(lang: String, match: SimpleMatch?, query: MatchQuery)
                 NoLineupReason.CANCELLED -> tr(lang, "المباراة ملغاة", "Match annulé", "Match cancelled")
                 NoLineupReason.SOURCES_FAILED -> tr(lang, "تعذر الاتصال بالمصادر", "Sources injoignables", "The sources could not be reached")
                 else -> tr(lang, "لا توجد تشكيلة موثوقة في المصادر", "Aucune composition fiable", "No source has a reliable line-up")
+            },
+        )
+        // What each source answered, so that a failure can be diagnosed from a screenshot.
+        Note(
+            found.attempts.joinToString("\n") { a ->
+                "${a.source}: " + when (a.outcome) {
+                    AttemptOutcome.NO_KEY -> tr(lang, "لا يوجد مفتاح", "Pas de clé", "No key")
+                    AttemptOutcome.NOT_FOUND -> tr(lang, "لم يجد المباراة", "Match introuvable", "Match not found")
+                    AttemptOutcome.EMPTY -> tr(lang, "وجد المباراة دون تشكيلة", "Sans composition", "No line-up")
+                    AttemptOutcome.FOUND -> tr(lang, "وجد تشكيلة", "Trouvée", "Found")
+                    AttemptOutcome.NETWORK -> tr(lang, "تعذر الاتصال", "Injoignable", "Unreachable")
+                    AttemptOutcome.ERROR -> tr(lang, "رد بخطأ", "Erreur", "Error")
+                }
             },
         )
         TextButton(onClick = { retry++ }, modifier = Modifier.fillMaxWidth()) {
@@ -155,7 +177,7 @@ private fun merged(match: SimpleMatch?, query: MatchQuery, found: LineupResult):
         league = f?.league.orEmpty(),
         homeTeam = query.home,
         awayTeam = query.away,
-        date = query.date,
+        date = if (query.season == null) query.date else "",
         time = "",
         startTimeMs = start ?: 0L,
         status = MatchStatus.UPCOMING,

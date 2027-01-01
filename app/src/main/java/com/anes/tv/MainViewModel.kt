@@ -335,7 +335,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     sections.update { it + (kind to Section(loaded = true, items = items, progress = 100)) }
                     if (kind == Kind.LIVE) {
                         failedOnline.clear()
-                        preloadEpg(p)
+                        preloadEpg(p, items)
                     }
                     if (repo.takeStale()) {
                         message.value = tr(
@@ -428,21 +428,104 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         kinds.forEach { load(it, force = true) }
     }
 
-    private fun preloadEpg(profile: Profile) {
+    private fun preloadEpg(profile: Profile, channels: List<Channel>) {
         if (!epgLoadedProfiles.add(profile.key)) return
-        viewModelScope.launch {
-            try {
-                val guide = repo.downloadEpg(profile)
+        epgJob?.cancel()
+        epgJob = viewModelScope.launch {
+            fun publish(guide: Map<String, List<EpgItem>>) {
                 if (active.value?.key == profile.key && guide.isNotEmpty()) {
-                    val byChannel = guide.groupBy { it.channelId }.filterKeys { it.isNotBlank() }
-                    downloadedEpg.value = byChannel
-                    com.anes.tv.features.EpgGuide.set(profile.key, byChannel)
+                    downloadedEpg.value = guide
+                    com.anes.tv.features.EpgGuide.set(profile.key, guide)
+                }
+            }
+            try {
+                val server = try {
+                    repo.downloadEpg(profile).groupBy { it.channelId }.filterKeys { it.isNotBlank() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    emptyMap() // Optional guide: do not interrupt connection or playback.
+                }
+                publish(server)
+
+                val files = com.anes.tv.features.EpgSources.activeFiles(getApplication<Application>())
+                if (files.isEmpty()) return@launch
+                // An enabled guide replaces the server's one on every channel it matches.
+                val all = HashMap(server)
+                val linked = HashSet<String>()
+                var failed = 0
+                for (file in files) {
+                    val pending = channels.filter { c -> (c.epgId?.takeIf { it.isNotBlank() } ?: c.id) !in linked }
+                    try {
+                        val now = System.currentTimeMillis() / 1000
+                        val found = repo.fileEpg(file, pending).filterValues { list -> list.any { it.endSec > now } }
+                        all.putAll(found)
+                        linked.addAll(found.keys)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        failed++
+                    }
+                }
+                publish(all)
+                if (active.value?.key == profile.key) {
+                    message.value = tr("الدليل الخارجي: رُبطت ${linked.size} قناة", "External guide: ${linked.size} channels linked", "Guide externe : ${linked.size} chaînes liées") +
+                        if (failed > 0) tr("، وتعذر تحميل $failed مصدر", ", $failed source(s) failed", ", $failed source(s) en échec") else ""
                 }
             } catch (e: CancellationException) {
                 epgLoadedProfiles.remove(profile.key)
                 throw e
-            } catch (_: Throwable) { /* Optional guide: do not interrupt connection or playback. */ }
+            }
         }
+    }
+
+    private var epgJob: kotlinx.coroutines.Job? = null
+
+    /** Ids of the built-in guides being downloaded now. */
+    val epgDownloads = MutableStateFlow<Set<String>>(emptySet())
+
+    fun downloadGuide(source: com.anes.tv.features.EpgSource) {
+        if (source.id in epgDownloads.value) return
+        epgDownloads.update { it + source.id }
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            val file = com.anes.tv.features.EpgSources.file(context, source.id)
+            val first = !file.exists()
+            try {
+                repo.downloadGuide(source.url, file)
+                if (first) com.anes.tv.features.EpgSources.setEnabled(context, source.id, true)
+                reloadGuide()
+                message.value = tr("تم تحميل ", "Downloaded ", "Téléchargé : ") + source.name
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                message.value = tr("تعذر تحميل ", "Download failed: ", "Échec : ") + source.name
+            } finally {
+                epgDownloads.update { it - source.id }
+            }
+        }
+    }
+
+    fun setGuideEnabled(id: String, on: Boolean) {
+        com.anes.tv.features.EpgSources.setEnabled(getApplication<Application>(), id, on)
+        reloadGuide()
+    }
+
+    fun deleteGuide(id: String) {
+        val context = getApplication<Application>()
+        com.anes.tv.features.EpgSources.file(context, id).delete()
+        setGuideEnabled(id, false)
+    }
+
+    /** Rebuilds the guide of the active server after the guide sources changed. */
+    private fun reloadGuide() {
+        val p = active.value ?: return
+        epgJob?.cancel()
+        epgLoadedProfiles.remove(p.key)
+        downloadedEpg.value = emptyMap()
+        epg.value = "" to emptyList()
+        com.anes.tv.features.EpgGuide.set(p.key, emptyMap())
+        sections.value[Kind.LIVE]?.takeIf { it.loaded }?.let { preloadEpg(p, it.items) }
     }
 
     fun loadEpg(ch: Channel) {

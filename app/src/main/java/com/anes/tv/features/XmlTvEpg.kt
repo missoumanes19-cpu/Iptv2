@@ -16,6 +16,10 @@ object XmlTvEpg {
         channelId: String? = null,
         fromSec: Long = 0,
         toSec: Long = Long.MAX_VALUE,
+        /** Filled with the guide's channel ids and display names. */
+        names: MutableMap<String, MutableList<String>>? = null,
+        /** Programmes of other channels are dropped while reading, to save memory. */
+        keep: ((String) -> Boolean)? = null,
     ): List<EpgItem> {
         val parser = Xml.newPullParser().apply {
             // Let the XML document declare its own encoding.
@@ -29,6 +33,7 @@ object XmlTvEpg {
         var title = ""
         var currentChannel = ""
         var insideProgramme = false
+        var guideId = ""
 
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
@@ -41,6 +46,13 @@ object XmlTvEpg {
                         title = ""
                     }
 
+                    "channel" -> {
+                        guideId = parser.getAttributeValue(null, "id").orEmpty()
+                        if (guideId.isNotBlank()) names?.getOrPut(guideId) { mutableListOf() }
+                    }
+
+                    "display-name" -> names?.get(guideId)?.add(parser.nextText().trim())
+
                     "title" -> {
                         if (insideProgramme) {
                             title = parser.nextText().trim()
@@ -50,7 +62,7 @@ object XmlTvEpg {
 
                 XmlPullParser.END_TAG -> {
                     if (parser.name == "programme" && insideProgramme) {
-                        val channelMatches = channelId == null || channelId == currentChannel
+                        val channelMatches = (channelId == null || channelId == currentChannel) && keep?.invoke(currentChannel) != false
                         val overlapsRequestedRange = stop > fromSec && start < toSec
                         if (channelMatches && title.isNotBlank() && stop > start && overlapsRequestedRange) {
                             out += EpgItem(title, start, stop, currentChannel)
