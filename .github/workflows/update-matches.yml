@@ -195,15 +195,23 @@ jobs:
           archive = {m["id"]: m for m in load("lineups.json", [])}
           budget = 80   # ملخصات لكل تشغيل
           first = today - datetime.timedelta(days=60 if len(archive) < 50 else 3)
-          span = f"{first:%Y%m%d}-{today + datetime.timedelta(days=1):%Y%m%d}"
+          # ESPN يرفض نطاق التواريخ بخطأ 400، لذا نطلب شهرا كاملا (YYYYMM)
+          last = today + datetime.timedelta(days=1)
+          months = sorted({f"{first + datetime.timedelta(days=i):%Y%m}"
+                           for i in range((last - first).days + 1)}, reverse=True)
           for slug in ESPN_LEAGUES:
-              try:
-                  board = espn(f"{slug}/scoreboard?dates={span}&limit=500")
-              except Exception as e:
-                  print("espn", slug, e)
-                  continue
-              league = (board.get("leagues") or [{}])[0].get("name", slug)
-              for ev in sorted(board.get("events", []), key=lambda x: x["date"], reverse=True):
+              events, league = {}, slug
+              for month in months:
+                  try:
+                      board = espn(f"{slug}/scoreboard?dates={month}&limit=500")
+                  except Exception as e:
+                      print("espn", slug, month, e)
+                      continue
+                  league = (board.get("leagues") or [{}])[0].get("name", slug)
+                  for ev in board.get("events", []):
+                      if ev["date"][:10] >= str(first):
+                          events[ev["id"]] = ev
+              for ev in sorted(events.values(), key=lambda x: x["date"], reverse=True):
                   key = "espn" + ev["id"]
                   start = datetime.datetime.fromisoformat(ev["date"].replace("Z", "+00:00"))
                   state = ev["status"]["type"]["state"]
