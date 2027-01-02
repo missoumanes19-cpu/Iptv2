@@ -244,19 +244,25 @@ class EspnSource(
         return null
     }
 
-    /** Date ranges to ask for. A whole season is read in 60-day pieces, newest first. */
+    /**
+     * The months to ask for, newest first. ESPN answers HTTP 400 to date ranges, but accepts a single
+     * day or a whole month (yyyyMM).
+     */
     private fun spans(q: MatchQuery): List<String> {
-        fun span(from: LocalDate, to: LocalDate) = "${from.format(compact)}-${to.format(compact)}"
-        val season = q.season ?: return day(q).let { listOf(span(it.minusDays(1), it.plusDays(1))) }
-        val first = LocalDate.of(season, 8, 1)
-        var to = minOf(utcDate(clock()).plusDays(1), LocalDate.of(season + 1, 6, 30))
-        val out = ArrayList<String>()
-        while (to >= first) {
-            out += span(maxOf(first, to.minusDays(59)), to)
-            to = to.minusDays(60)
+        val season = q.season ?: return day(q).let { d ->
+            listOf(d, d.minusDays(1), d.plusDays(1)).map(::month).distinct()
         }
-        return out
+        val first = LocalDate.of(season, 8, 1)
+        val last = minOf(utcDate(clock()).plusDays(1), LocalDate.of(season + 1, 6, 30))
+        return months(first, last)
     }
+
+    private fun month(d: LocalDate): String = d.format(compact).take(6)
+
+    private fun months(from: LocalDate, to: LocalDate): List<String> =
+        generateSequence(to.withDayOfMonth(1)) { it.minusMonths(1) }
+            .takeWhile { it >= from.withDayOfMonth(1) }
+            .map(::month).toList()
 
     private fun place(abbreviation: String): Pair<Int, Int> {
         val base = abbreviation.substringBefore('-')
@@ -282,18 +288,20 @@ class EspnSource(
     /** Before the official elevens are out: each side's starters in its latest finished match. */
     suspend fun expected(q: MatchQuery): SideLineups {
         val today = utcDate(clock())
-        val span = "${today.minusDays(45).format(compact)}-${today.format(compact)}"
+        val recentMonths = months(today.minusDays(45), today)
         val wanted = listOfNotNull(
             FixtureIdentity.competition(q.league), "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions",
         ).distinct()
         val played = wanted.flatMap { slug ->
-            try {
-                JSONObject(http.get("$base$slug/scoreboard?dates=$span&limit=500", emptyMap()))
-                    .getJSONArray("events").objects().mapNotNull { runCatching { info(slug, "", it) }.getOrNull() }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList<FixtureInfo>()
+            recentMonths.flatMap { span ->
+                try {
+                    JSONObject(http.get("$base$slug/scoreboard?dates=$span&limit=500", emptyMap()))
+                        .getJSONArray("events").objects().mapNotNull { runCatching { info(slug, "", it) }.getOrNull() }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList<FixtureInfo>()
+                }
             }
         }.filter { it.phase == "FT" }.sortedByDescending { it.startMs }
 

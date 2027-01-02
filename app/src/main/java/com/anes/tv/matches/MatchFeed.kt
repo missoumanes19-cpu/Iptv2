@@ -240,9 +240,16 @@ class MatchRepository(context: Context, private val store: Store) {
     private suspend fun espn(slug: String, league: String): List<JSONObject> {
         val day = LocalDate.now(ZoneOffset.UTC)
         val format = DateTimeFormatter.BASIC_ISO_DATE
-        val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard" +
-            "?dates=${day.minusDays(1).format(format)}-${day.plusDays(7).format(format)}&limit=200"
-        val events = JSONObject(client.fetchText(url.toHttpUrlOrNull()!!)).getJSONArray("events")
+        // ESPN answers HTTP 400 to date ranges: ask for the month (or two) that cover the window.
+        val months = listOf(day.minusDays(1), day.plusDays(7)).map { it.format(format).take(6) }.distinct()
+        val events = JSONArray()
+        for (month in months) {
+            val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$month&limit=500"
+            val part = JSONObject(client.fetchText(url.toHttpUrlOrNull()!!)).getJSONArray("events")
+            for (i in 0 until part.length()) events.put(part.getJSONObject(i))
+        }
+        val from = day.minusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val end = day.plusDays(8).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         return (0 until events.length()).mapNotNull { i ->
             runCatching {
                 val event = events.getJSONObject(i)
@@ -272,6 +279,7 @@ class MatchRepository(context: Context, private val store: Store) {
                     .put("status", status)
                     .put("score", if (status == "LIVE" || status == "FINISHED") "${home.optString("score")}-${away.optString("score")}" else "")
                     .put("venue", game.optJSONObject("venue")?.optString("fullName").orEmpty())
+                    .takeIf { it.getLong("startTimeMs") in from until end }
             }.getOrNull()
         }
     }

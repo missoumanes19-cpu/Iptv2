@@ -226,8 +226,7 @@ class LineupServiceTest {
     }
 
     private fun covers(url: String, day: String): Boolean {
-        val span = url.substringAfter("dates=").substringBefore('&').split('-')
-        return span.size == 2 && day >= span[0] && day <= span[1]
+        return url.substringAfter("dates=").substringBefore('&') == day.take(6)
     }
 
     @Test fun cupTitleWithoutADateIsStillNotGuessed() {

@@ -75,9 +75,6 @@ import com.anes.tv.data.Store
 /** Pages inside the servers screen; [SrvPage.HOME] is the source picker. */
 private enum class SrvPage { HOME, XTREAM, M3U, STALKER, ONLINE, SAVED_XTREAM, SAVED_M3U, SAVED_STALKER, EPG }
 
-private val LightBlue = Color(0xFFA5C8FF)
-private val CardBlue = Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF1E40AF)))
-private val HeroBlue = Brush.horizontalGradient(listOf(Color(0xFF0C2340), Color(0xFF07122A)))
 
 @Composable
 fun ServersScreen(
@@ -178,81 +175,34 @@ private fun HomePage(
     onOnline: () -> Unit,
     onEpg: () -> Unit,
 ) {
-    if (LocalUiStyle.current != "classic") {
-        Text(stringResource(R.string.source_current, activeName ?: stringResource(R.string.source_none)), color = MaterialTheme.colorScheme.primary)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SourceCard(Modifier.width(190.dp), Icons.Default.AccountTree, "Xtream Codes", "Host • User • Password", onXtream)
-            SourceCard(Modifier.width(190.dp), Icons.Default.Link, "M3U", "Link / File", onM3u)
-            SourceCard(Modifier.width(190.dp), Icons.Default.Router, "Stalker Portal", "Portal • MAC", onStalker)
-            SourceCard(Modifier.width(190.dp), Icons.Default.CloudDone, stringResource(R.string.card_online), "Auto update", onOnline)
-            SourceCard(Modifier.width(190.dp), Icons.Default.Dns, "EPG", "TV Guide", onEpg)
-        }
-        return
-    }
-    SourceHero(
-        title = stringResource(R.string.source_pick),
-        subtitle = stringResource(R.string.source_current, activeName ?: stringResource(R.string.source_none)),
-        icon = Icons.Default.CloudDone,
+    Text(stringResource(R.string.source_current, activeName ?: stringResource(R.string.source_none)), color = MaterialTheme.colorScheme.primary)
+    val cards = listOf(
+        SourceItem(Icons.Default.AccountTree, "Xtream Codes", "Host • User • Password", onXtream),
+        SourceItem(Icons.Default.Link, "M3U", "Link / File", onM3u),
+        SourceItem(Icons.Default.Router, "Stalker Portal", "Portal • MAC", onStalker),
+        SourceItem(Icons.Default.CloudDone, stringResource(R.string.card_online), "Auto update", onOnline),
+        SourceItem(Icons.Default.Dns, "EPG", "TV Guide", onEpg),
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        SourceCard(Modifier.weight(1f), Icons.Default.AccountTree, "Xtream Codes", "Host • User • Password", onXtream)
-        SourceCard(Modifier.weight(1f), Icons.Default.Link, "M3U", "Link / File", onM3u)
-        SourceCard(Modifier.weight(1f), Icons.Default.Router, "Stalker Portal", "Portal • MAC", onStalker)
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        SourceCard(Modifier.weight(1f), Icons.Default.CloudDone, stringResource(R.string.card_online), "Auto update", onOnline)
-        SourceCard(Modifier.weight(1f), Icons.Default.Dns, "EPG", "TV Guide", onEpg)
-        Spacer(Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun SourceHero(title: String, subtitle: String, icon: ImageVector) {
-    val cinema = LocalUiStyle.current == "cinema"
-    val heroBrush = if (cinema) Brush.horizontalGradient(listOf(cinemaBg, Color(0xFF351014))) else HeroBlue
-    val iconBrush = if (cinema) Brush.linearGradient(listOf(cinemaRed, Color(0xFF8D1118))) else CardBlue
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(heroBrush).padding(horizontal = 18.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(iconBrush),
-            contentAlignment = Alignment.Center,
-        ) {
-            AppIcon(icon, null, modifier = Modifier.size(28.dp), tint = Color.White)
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB8C7DD), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun SourceCard(
-    modifier: Modifier,
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    val iconBrush = if (LocalUiStyle.current == "cinema") Brush.linearGradient(listOf(cinemaRed, Color(0xFF8D1118))) else CardBlue
-    TvCard(onClick, modifier.height(150.dp), shape = RoundedCornerShape(if (LocalUiStyle.current == "cinema") 20.dp else 16.dp)) {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(iconBrush),
-                contentAlignment = Alignment.Center,
-            ) {
-                AppIcon(icon, null, modifier = Modifier.size(22.dp), tint = Color.White)
-            }
-            Column {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    SrvGrid(cards, minCell = 150, maxColumns = 5) { item, cell ->
+        TvCard(item.open, cell.height(170.dp), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                SrvIconBox(item.icon, 64)
+                Spacer(Modifier.height(12.dp))
+                Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
+
+private class SourceItem(val icon: ImageVector, val title: String, val subtitle: String, val open: () -> Unit)
+
+@Composable
+private fun readyText() = pick(Store(LocalContext.current).language, "● جاهز للإدخال", "● Ready", "● Prêt")
+
+@Composable
+private fun SavedButton(count: Int, onClick: () -> Unit) =
+    SrvButton(stringResource(R.string.saved_servers_fmt, count), Icons.Default.Dns, onClick = onClick)
 
 // ---------------- Xtream ----------------
 
@@ -270,22 +220,21 @@ private fun XtreamPage(
     var pass by remember { mutableStateOf("") }
     fun clear() { name = ""; host = ""; user = ""; pass = "" }
 
-    SourceHero(title = "Xtream Codes", subtitle = "Host • Username • Password", icon = Icons.Default.AccountTree)
-    FormField(name, { name = it }, stringResource(R.string.field_name))
-    FormField(host, { host = it }, stringResource(R.string.field_host), uri = true)
-    FormField(user, { user = it }, stringResource(R.string.field_user))
-    FormField(pass, { pass = it }, stringResource(R.string.field_pass), password = true)
-
-    WideButton(stringResource(R.string.connect_load), Icons.Default.Link, filled = true, enabled = !busy) {
-        vm.addXtream(name, host, user, pass, onConnected)
-    }
-    WideButton(stringResource(R.string.save_add_another), Icons.Default.Add, filled = false, enabled = !busy) {
-        vm.addXtream(name, host, user, pass) { clear() }
-    }
-    TextButton(onClick = onSavedList, modifier = Modifier.fillMaxWidth()) {
-        AppIcon(Icons.Default.Dns, null, tint = LightBlue)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.saved_servers_fmt, savedCount), color = LightBlue)
+    val ready = readyText()
+    SrvSplit(.55f, side = {
+        SrvTitle("Xtream Codes", "Host • Username • Password", ready)
+        SrvButton(stringResource(R.string.connect_load), Icons.Default.Link, filled = true, enabled = !busy) {
+            vm.addXtream(name, host, user, pass, onConnected)
+        }
+        SrvButton(stringResource(R.string.save_add_another), Icons.Default.Add, enabled = !busy) {
+            vm.addXtream(name, host, user, pass) { clear() }
+        }
+        SavedButton(savedCount, onSavedList)
+    }) {
+        FormField(name, { name = it }, stringResource(R.string.field_name), Icons.Default.Dns)
+        FormField(host, { host = it }, stringResource(R.string.field_host), Icons.Default.Link, uri = true)
+        FormField(user, { user = it }, stringResource(R.string.field_user), Icons.Default.AccountTree)
+        FormField(pass, { pass = it }, stringResource(R.string.field_pass), Icons.Default.Check, password = true)
     }
 }
 
@@ -296,19 +245,22 @@ private fun StalkerPage(vm: MainViewModel, busy: Boolean, onConnected: () -> Uni
     var name by remember { mutableStateOf("") }
     var portal by remember { mutableStateOf("") }
     var mac by remember { mutableStateOf("") }
-    SourceHero("Stalker Portal / MAG", "Portal URL • MAC Address", Icons.Default.Router)
-    FormField(name, { name = it }, stringResource(R.string.field_name))
-    FormField(portal, { portal = it }, "Portal URL", uri = true)
-    FormField(mac, { mac = it.uppercase() }, "MAC Address (00:1A:79:XX:XX:XX)")
-    Text("بعض مزودي Stalker يحتاجون Serial Number أو Device ID أو إعدادات إضافية؛ نجاح المصافحة لا يضمن توافق كل Portal.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-    WideButton(stringResource(R.string.connect_load), Icons.Default.Link, filled = true, enabled = !busy) {
-        vm.addStalker(name, portal, mac, onConnected)
-    }
-    TextButton(onClick = onSavedList, modifier = Modifier.fillMaxWidth()) {
-        AppIcon(Icons.Default.Dns, null, tint = LightBlue)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.saved_servers_fmt, savedCount), color = LightBlue)
+    val ready = readyText()
+    SrvSplit(.55f, side = {
+        SrvTitle("Stalker Portal", "Portal URL • MAC Address", ready)
+        SrvButton(stringResource(R.string.connect_load), Icons.Default.Link, filled = true, enabled = !busy) {
+            vm.addStalker(name, portal, mac, onConnected)
+        }
+        SrvButton(stringResource(R.string.save_add_another), Icons.Default.Add, enabled = !busy) {
+            vm.addStalker(name, portal, mac) { name = ""; portal = ""; mac = "" }
+        }
+        SavedButton(savedCount, onSavedList)
+    }) {
+        FormField(name, { name = it }, stringResource(R.string.field_name), Icons.Default.Dns)
+        FormField(portal, { portal = it }, "Portal URL", Icons.Default.Link, uri = true)
+        FormField(mac, { mac = it.uppercase() }, "MAC Address (00:1A:79:XX:XX:XX)", Icons.Default.Router)
+        Text("بعض مزودي Stalker يحتاجون Serial Number أو Device ID أو إعدادات إضافية؛ نجاح المصافحة لا يضمن توافق كل Portal.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -322,20 +274,19 @@ private fun M3uPage(vm: MainViewModel, busy: Boolean, onConnected: () -> Unit, s
         if (uri != null) vm.addM3uFile(uri, onConnected)
     }
 
-    SourceHero(title = stringResource(R.string.add_m3u_url), subtitle = "Link / File", icon = Icons.Default.Link)
-    FormField(name, { name = it }, stringResource(R.string.field_name))
-    FormField(url, { url = it }, stringResource(R.string.field_m3u_url), uri = true)
-
-    WideButton(stringResource(R.string.connect_load), Icons.Default.Link, filled = true, enabled = !busy) {
-        vm.addM3uUrl(name, url, onConnected)
-    }
-    WideButton(stringResource(R.string.m3u_pick_file), Icons.Default.FolderOpen, filled = false, enabled = !busy) {
-        pickFile.launch(arrayOf("*/*"))
-    }
-    TextButton(onClick = onSavedList, modifier = Modifier.fillMaxWidth()) {
-        AppIcon(Icons.Default.Dns, null, tint = LightBlue)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.saved_servers_fmt, savedCount), color = LightBlue)
+    val ready = readyText()
+    SrvSplit(.55f, side = {
+        SrvTitle("M3U / GitHub", "Link / File", ready)
+        SrvButton(stringResource(R.string.connect_load), Icons.Default.Link, filled = true, enabled = !busy) {
+            vm.addM3uUrl(name, url, onConnected)
+        }
+        SrvButton(stringResource(R.string.m3u_pick_file), Icons.Default.FolderOpen, enabled = !busy) {
+            pickFile.launch(arrayOf("*/*"))
+        }
+        SavedButton(savedCount, onSavedList)
+    }) {
+        FormField(name, { name = it }, stringResource(R.string.field_name), Icons.Default.Dns)
+        FormField(url, { url = it }, stringResource(R.string.field_m3u_url), Icons.Default.Link, uri = true)
     }
 }
 
@@ -354,64 +305,46 @@ private fun OnlinePage(
     var autoUpdate by remember { mutableStateOf(store.autoUpdate) }
     val connected = active != null
 
-    SourceHero(title = stringResource(R.string.card_online), subtitle = "Auto update", icon = Icons.Default.CloudDone)
-
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(when (LocalUiStyle.current) { "premium" -> slatePanel; "cinema" -> cinemaPanel; else -> Color(0xFF15181F) })
-            .border(1.5.dp, if (connected) Color(0xFF19B37A) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-            .padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppIcon(
-            Icons.Default.CloudDone, null,
-            modifier = Modifier.size(32.dp),
-            tint = if (connected) Color(0xFF19B37A) else Color(0xFF8A94A6),
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+    val onlineTitle = stringResource(R.string.card_online)
+    SrvSplit(1f, side = {
+        SrvButton(stringResource(R.string.online_refresh), Icons.Default.Refresh, filled = true, enabled = !busy) {
+            vm.loadBuiltInOnlineServers()
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.online_auto_update), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(checked = autoUpdate, onCheckedChange = { autoUpdate = it; store.autoUpdate = it })
+        }
+        SrvButton(stringResource(R.string.online_disconnect), Icons.Default.LinkOff, tint = SrvRed, enabled = connected) {
+            vm.disconnect()
+        }
+        SrvButton(stringResource(R.string.add_raw_config), Icons.Default.Add, enabled = !busy, onClick = onAddRaw)
+    }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            SrvIconBox(Icons.Default.CloudDone)
+            Column {
+                Text(onlineTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Auto update / Cloud Server", style = MaterialTheme.typography.bodySmall, color = SrvAccent)
+            }
+        }
+        Column(Modifier.fillMaxWidth().srvPanel(if (connected) SrvGreen else Color(0x26FFFFFF))) {
             Text(
                 if (connected) stringResource(R.string.badge_active) else stringResource(R.string.online_disconnected),
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                color = if (connected) SrvGreen else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             active?.let {
-                Text(it.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(it.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(store.inventorySummary(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
-
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        profiles.forEachIndexed { i, p ->
+        SrvGrid(profiles.indices.toList(), minCell = 110, maxColumns = 3) { i, cell ->
+            val p = profiles[i]
             val selected = p.key == active?.key
-            TvCard({ vm.activate(p) }, shape = RoundedCornerShape(12.dp), selected = selected) {
-                Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (selected) {
-                        AppIcon(Icons.Default.Check, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(stringResource(R.string.online_server_fmt, i + 1), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
-            }
+            SrvButton(
+                stringResource(R.string.online_server_fmt, i + 1), if (selected) Icons.Default.Check else Icons.Default.Dns,
+                cell, tint = if (selected) SrvGreen else Color.White,
+            ) { vm.activate(p) }
         }
-    }
-
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(stringResource(R.string.online_auto_update), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = autoUpdate, onCheckedChange = { autoUpdate = it; store.autoUpdate = it })
-    }
-
-    WideButton(stringResource(R.string.online_refresh), Icons.Default.Refresh, filled = true, enabled = !busy) {
-        vm.loadBuiltInOnlineServers()
-    }
-    WideButton(stringResource(R.string.online_disconnect), Icons.Default.LinkOff, filled = false, enabled = connected) {
-        vm.disconnect()
-    }
-    WideButton(stringResource(R.string.add_raw_config), Icons.Default.Add, filled = false, enabled = !busy) {
-        onAddRaw()
     }
 }
 
@@ -427,14 +360,6 @@ private fun SavedPage(
 ) {
     if (profiles.isEmpty()) {
         Text(stringResource(R.string.servers_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-    if (LocalUiStyle.current != "classic") {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            profiles.forEach { p ->
-                Column(Modifier.width(310.dp)) { ProfileRow(p, isActive = p.key == activeKey, onClick = { onPick(p) }, onDelete = { onDelete(p) }, onRefresh = { onRefresh(p) }) }
-            }
-        }
         return
     }
     profiles.forEach { p ->
@@ -471,6 +396,7 @@ private fun FormField(
     value: String,
     onChange: (String) -> Unit,
     label: String,
+    icon: ImageVector,
     uri: Boolean = false,
     password: Boolean = false,
 ) {
@@ -478,6 +404,7 @@ private fun FormField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
+        leadingIcon = { AppIcon(icon, null, tint = SrvAccent) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -492,59 +419,31 @@ private fun FormField(
     )
 }
 
-/** Full-width pill button: filled (light blue) for the main action, outlined for the others. */
-@Composable
-private fun WideButton(
-    text: String,
-    icon: ImageVector,
-    filled: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val fg = if (filled) Color(0xFF0B2545) else LightBlue
-    val base = Modifier.fillMaxWidth().height(52.dp).alpha(if (enabled) 1f else 0.4f)
-    TvCard(
-        onClick = { if (enabled) onClick() },
-        modifier = if (filled) base else base.border(1.5.dp, Color(0x66FFFFFF), RoundedCornerShape(50)),
-        shape = RoundedCornerShape(50),
-        background = if (filled) LightBlue else Color(0xFF0A0E14),
-    ) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(icon, null, Modifier.size(20.dp), tint = fg)
-            Spacer(Modifier.width(8.dp))
-            Text(text, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        }
-    }
-}
-
 @Composable
 private fun ProfileRow(p: Profile, isActive: Boolean, onClick: () -> Unit, onDelete: () -> Unit, onRefresh: () -> Unit) {
-    val hideDetails = Store(LocalContext.current).serverType == "github"
-    TvCard(onClick, Modifier.fillMaxWidth(), onLongClick = onDelete, selected = isActive) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(Icons.Default.Dns, null, tint = Accent)
-            Spacer(Modifier.width(14.dp))
+    val store = Store(LocalContext.current)
+    val hideDetails = store.serverType == "github"
+    val lang = store.language
+    val kind = when (p.type) {
+        ProfileType.XTREAM -> if (hideDetails) stringResource(R.string.type_xtream) else stringResource(R.string.type_xtream) + " • " + p.user
+        ProfileType.M3U_URL -> stringResource(R.string.type_m3u_url)
+        ProfileType.M3U_FILE -> stringResource(R.string.type_m3u_file)
+        ProfileType.STALKER -> "Stalker • ${p.mac}"
+    }
+    Column(Modifier.fillMaxWidth().srvPanel(if (isActive) SrvAccent else Color(0x26FFFFFF)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            SrvIconBox(Icons.Default.Dns)
             Column(Modifier.weight(1f)) {
-                Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                val kind = when (p.type) {
-                    ProfileType.XTREAM -> if (hideDetails) stringResource(R.string.type_xtream) else stringResource(R.string.type_xtream) + " • " + p.user
-                    ProfileType.M3U_URL -> stringResource(R.string.type_m3u_url)
-                    ProfileType.M3U_FILE -> stringResource(R.string.type_m3u_file)
-                    ProfileType.STALKER -> "Stalker • ${p.mac}"
-                }
-                Text(kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text(Store(LocalContext.current).inventorySummary(p), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                Text(p.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(store.inventorySummary(p), style = MaterialTheme.typography.labelSmall, color = SrvAccent, maxLines = 1)
             }
-            if (isActive) Text(stringResource(R.string.badge_active), color = Accent, style = MaterialTheme.typography.labelMedium)
-            Spacer(Modifier.width(8.dp))
-            TvCard(onRefresh, shape = CircleShape) {
-                AppIcon(Icons.Default.Refresh, "تحديث المخزون", Modifier.padding(8.dp).size(20.dp))
-            }
-            Spacer(Modifier.width(4.dp))
-            TvCard(onDelete, shape = CircleShape) {
-                AppIcon(Icons.Default.Delete, stringResource(R.string.delete), Modifier.padding(8.dp).size(20.dp))
-            }
+            if (isActive) SrvChip(stringResource(R.string.badge_active), SrvGreen)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SrvButton(pick(lang, "اتصال سريع", "Connect", "Connexion"), Icons.Default.Link, Modifier.weight(1.4f), filled = true, onClick = onClick)
+            SrvButton(pick(lang, "تحديث", "Refresh", "Actualiser"), Icons.Default.Refresh, Modifier.weight(1f), onClick = onRefresh)
+            SrvButton(stringResource(R.string.delete), Icons.Default.Delete, Modifier.weight(1f), tint = SrvRed, onClick = onDelete)
         }
     }
 }
